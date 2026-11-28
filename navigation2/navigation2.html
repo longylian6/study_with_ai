@@ -4240,10 +4240,29 @@ int main(int argc, char ** argv) {
       const get = name => byId('sas-' + name);
       const demoRate = () => Number(get('speed').value) * (get('slow-demo').checked ? .35 : 1);
       let active = false, stopping = false, running = false, current = null, pending = null;
-      let goals = [], queue = [], cursor = 0, timer = null, feedbackTimer = null, wireTimer = null, wireBusy = false, wireQueue = [], virtualTime = 0;
+      let goals = [], queue = [], cursor = 0, timer = null, feedbackTimer = null, wireTimer = null, wireBusy = false, wireQueue = [], wireActiveEvent = null, wireActivePacket = null, virtualTime = 0;
       const alive = g => g && ['EXECUTING', 'CANCELING'].includes(g.status);
       const cancelQuery = () => !!current && (pending ? pending.status === 'CANCELING' : current.status === 'CANCELING');
       function log(message) { const li = document.createElement('li'); li.textContent = message; get('log').append(li); get('log').scrollTop = get('log').scrollHeight; }
+      function staleFeedback(event) {
+        if (!event || !event.goal) return false;
+        const g = goals.find(item => item.id === event.goal);
+        return !g || g !== current || !alive(g);
+      }
+      function purgeWire() {
+        wireQueue = wireQueue.filter(event => !staleFeedback(event));
+        if (wireActiveEvent && staleFeedback(wireActiveEvent)) {
+          clearTimeout(wireTimer); wireTimer = null;
+          if (wireActivePacket) wireActivePacket.remove();
+          wireActiveEvent = wireActivePacket = null;
+          wireBusy = false;
+          pumpWire();
+        }
+        if (!wireBusy && !wireQueue.length) {
+          get('packet').textContent = '等待通信';
+          get('wire').querySelectorAll('[data-sas-channel]').forEach(item => item.classList.remove('active'));
+        }
+      }
       function pumpWire() {
         if (wireBusy || !wireQueue.length) return;
         wireBusy = true;
@@ -4257,26 +4276,36 @@ int main(int argc, char ** argv) {
         packet.style.animationDuration = duration + 's';
         const lanes = row.querySelectorAll('i > span');
         (event.reverse ? lanes[lanes.length - 1] : lanes[0]).append(packet);
-        wireTimer = setTimeout(() => { packet.remove(); wireBusy = false; wireTimer = null; pumpWire(); }, duration * 1000 + 30);
+        wireActiveEvent = event; wireActivePacket = packet;
+        wireTimer = setTimeout(() => { packet.remove(); wireActiveEvent = wireActivePacket = null; wireBusy = false; wireTimer = null; if (event.onArrive) event.onArrive(); pumpWire(); }, duration * 1000 + 30);
       }
-      function queueWire(events) { wireQueue.push(...events); pumpWire(); }
-      function clearWire() { clearTimeout(wireTimer); wireTimer = null; wireBusy = false; wireQueue = []; get('wire').querySelectorAll('.sas-channel-packet').forEach(packet => packet.remove()); }
-      function wire(message, backwards = false, response = 'ACCEPTED') {
+      function queueWire(events) {
+        purgeWire();
+        events = events.filter(event => !staleFeedback(event));
+        const feedback = events.find(event => event.kind === 'feedback');
+        if (feedback) wireQueue = wireQueue.filter(event => !(event.kind === 'feedback' && event.goal === feedback.goal));
+        wireQueue.push(...events);
+        pumpWire();
+      }
+      function clearWire() {
+        clearTimeout(wireTimer); wireTimer = null;
+        const pending = (wireActiveEvent ? [wireActiveEvent] : []).concat(wireQueue);
+        if (wireActivePacket) wireActivePacket.remove();
+        wireActiveEvent = wireActivePacket = null;
+        wireBusy = true;
+        pending.forEach(event => { if (event.onArrive) event.onArrive(); });
+        wireBusy = false; wireQueue = [];
+        get('wire').querySelectorAll('.sas-channel-packet').forEach(packet => packet.remove());
+        get('packet').textContent = '等待通信';
+        get('wire').querySelectorAll('[data-sas-channel]').forEach(item => item.classList.remove('active'));
+      }
+      function wire(message) {
         const label = message.replaceAll('←', '').replaceAll('→', '').replaceAll('⇄', '').trim();
-        if (message.includes('SendGoal')) {
-          const events = [{channel:'goal', reverse:false, text:label, headline:'① SendGoal.Request → Action Server'}];
-          events.push({channel:'goal', reverse:true, text:response, headline:'② SendGoal.Response ← ' + response});
-          if (response === 'ACCEPTED') events.push({channel:'result', reverse:false, text:'GetResult.Request', headline:'③ GetResult.Request → 等待最终结果'});
-          queueWire(events);
-        } else if (message.includes('Cancel')) queueWire([
-          {channel:'cancel', reverse:false, text:label, headline:'CancelGoal.Request → Action Server'},
-          {channel:'cancel', reverse:true, text:'ERROR_NONE', headline:'CancelGoal.Response ← ERROR_NONE'}
-        ]);
-        else if (message.includes('GetResult')) queueWire([
+        if (message.includes('GetResult')) queueWire([
           {channel:'result', reverse:true, text:label, headline:'GetResult.Response ← ' + label},
           {channel:'status', reverse:true, text:'STATUS', headline:'Status Topic ← GoalStatusArray'}
         ]);
-        else if (message.includes('Feedback')) queueWire([{channel:'feedback', reverse:true, text:label, headline:message}]);
+        else if (message.includes('Feedback')) queueWire([{channel:'feedback', reverse:true, text:label, headline:message, kind:'feedback', goal: current ? current.id : null}]);
       }
       function finish(g, status, sequence = []) {
         if (!alive(g)) return;
@@ -4311,7 +4340,7 @@ int main(int argc, char ** argv) {
         get('records').replaceChildren();
         goals.forEach(g => { const tr = document.createElement('tr'); [g.id + ' / ' + g.order, g.status + (g === current ? ' / current' : g === pending ? ' / pending' : ''), 'accepted=' + g.accepted, g.feedback ? '[' + g.feedback + ']' : '—', g.result ? g.status + ' / [' + g.result + ']' : '等待'].forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); }); get('records').append(tr); });
         const last = goals.at(-1);
-        get('client-status').textContent = !last ? '等待操作' : last.result ? last.id + ' 收到最终结果 ' + last.status : last.accepted ? last.id + ' · ' + last.status + (last.feedback ? ' · Feedback=[' + last.feedback + ']' : '') : last.id + ' Goal 被拒绝';
+        get('client-status').textContent = !last ? '等待操作' : last.result ? last.id + ' 收到最终结果 ' + last.status : last.accepted ? last.id + ' · ' + last.status + (last.feedback ? ' · Feedback=[' + last.feedback + ']' : '') : last.status === 'SENT' ? last.id + ' SendGoal 在途，等待 Action Server' : last.id + ' Goal 被拒绝';
         get('server-status').textContent = current ? current.id + ' 正在处理 · ' + current.status : pending ? pending.id + ' 等待处理' : active ? '已激活 · 等待 Goal' : stopping && running ? '停用中 · 等待业务退出' : '未激活 / 空闲';
         get('clock').textContent = virtualTime.toFixed(2) + ' s';
         get('guide').textContent = queue.length ? '场景进度 ' + cursor + '/' + queue.length + (cursor < queue.length ? ' · 下一步：' + queue[cursor][2] : ' · 已完成，可继续手动操作') : '可手动发送目标；自动模式仅播放载入的场景。';
@@ -4325,16 +4354,36 @@ int main(int argc, char ** argv) {
         virtualTime += 0.25;
         if (action === 'activate') { if (running && stopping) log('先让旧业务退出，再重新 activate'); else { active = true; stopping = false; log('activate() → 开放 Goal 入口'); } }
         if (action === 'send') {
-          const order = value ?? Number(get('order').value); const g = {id:'G' + (goals.length + 1), order, status:'REJECTED', accepted:false, sequence:[0, 1]}; goals.push(g);
-          if (!active || !Number.isInteger(order) || order < 1 || order > 20) { log(g.id + ' GoalResponse.accepted=false：' + (!active ? '服务器未激活' : 'goal_received_callback 校验失败')); wire('SendGoal → ' + g.id + ' · order=' + order, false, 'REJECTED'); }
-          else {
-            wire('SendGoal → ' + g.id + ' · order=' + order);
-            g.status = 'EXECUTING'; g.accepted = true; log(g.id + ' SendGoal.accepted=true；Client 发起 GetResult 等待；Status=EXECUTING');
-            if (alive(current) || running) { terminate(pending); pending = g; log(g.id + ' → pending，等待业务检查抢占'); }
-            else { current = g; running = true; log(g.id + ' → current；std::async → work → execute'); }
-          }
+          const order = value ?? Number(get('order').value);
+          const g = {id:'G' + (goals.length + 1), order, status:'SENT', accepted:false, sequence:[0, 1]}; goals.push(g);
+          log(g.id + ' Client 发送 SendGoal.Request（order=' + order + '），等待到达 Action Server');
+          const respEvent = {channel:'goal', reverse:true, text:'ACCEPTED', headline:'② SendGoal.Response ← ACCEPTED', onArrive: () => { log(g.id + ' Client 收到 SendGoal.Response=' + respEvent.text + (g.accepted ? '，发起 GetResult 等待最终结果' : '，Goal 被拒绝')); render(); }};
+          const reqEvent = {channel:'goal', reverse:false, text:'SendGoal ' + g.id + ' · order=' + g.order, headline:'① SendGoal.Request → Action Server', onArrive: () => {
+            const valid = active && Number.isInteger(g.order) && g.order >= 1 && g.order <= 20;
+            if (valid) {
+              g.status = 'EXECUTING'; g.accepted = true; log(g.id + ' Request 到达 → SendGoal.accepted=true；Status=EXECUTING');
+              if (alive(current) || running) { terminate(pending); pending = g; log(g.id + ' → pending，等待业务检查抢占'); }
+              else { current = g; running = true; log(g.id + ' → current；std::async → work → execute'); }
+              queueWire([{channel:'result', reverse:false, text:'GetResult.Request', headline:'③ GetResult.Request → 等待最终结果'}]);
+            } else {
+              g.status = 'REJECTED'; log(g.id + ' Request 到达 → GoalResponse.accepted=false：' + (!active ? '服务器未激活' : 'goal_received_callback 校验失败'));
+            }
+            respEvent.text = valid ? 'ACCEPTED' : 'REJECTED';
+            respEvent.headline = '② SendGoal.Response ← ' + respEvent.text;
+            render();
+          }};
+          queueWire([reqEvent, respEvent]);
         }
-        if (action === 'cancel') { const g = goals.find(g => g.id === (value || get('target').value)); if (alive(g)) { g.status = 'CANCELING'; log(g.id + ' handle_cancel → ACCEPT；Cancel Response 接受，尚无 Result'); wire('CancelGoal ⇄ ' + g.id + ' → CANCELING'); } else log('没有可取消的活动 Goal'); }
+        if (action === 'cancel') {
+          const g = goals.find(g => g.id === (value || get('target').value));
+          if (alive(g)) {
+            log(g.id + ' Client 发送 CancelGoal.Request，等待到达 Action Server');
+            queueWire([
+              {channel:'cancel', reverse:false, text:'CancelGoal ' + g.id, headline:'CancelGoal.Request → Action Server', onArrive: () => { g.status = 'CANCELING'; log(g.id + ' Cancel 请求到达 → handle_cancel 接受，Status=CANCELING，尚无 Result'); render(); }},
+              {channel:'cancel', reverse:true, text:'ERROR_NONE', headline:'CancelGoal.Response ← ERROR_NONE', onArrive: () => { log(g.id + ' Client 收到 Cancel Response：ERROR_NONE（已接受）'); render(); }}
+            ]);
+          } else log('没有可取消的活动 Goal');
+        }
         if (action === 'check') { if (cancelQuery()) { log('查询取消为 true → 应用 terminate_all() 并 return'); terminateAll(); returned(); } else log('查询取消为 false；若 pending 存在，不代表 current 未收到取消'); }
         if (action === 'preempt' && running) accept();
         if (action === 'drop') { terminate(pending); pending = null; log('terminate_pending_goal()，清除抢占标志'); }
@@ -4374,13 +4423,13 @@ int main(int argc, char ** argv) {
         stopAutoFeedback();
         if (!get('auto-feedback').checked || !get('simulation').open || !card.open || byId('ros-common-services').hidden || document.hidden) return;
         feedbackTimer = setInterval(() => {
-          if (timer || !running || !active || !alive(current) || current.status === 'CANCELING') return;
+          if (timer || wireBusy || wireQueue.length || !running || !active || !alive(current) || current.status === 'CANCELING') return;
           act('step');
           if (running && !current) { returned(); render(); }
         }, 900 / demoRate());
       }
       function reset() { pause(); get('auto-feedback').checked = false; active = stopping = running = false; current = pending = null; goals = []; queue = []; cursor = 0; virtualTime = 0; get('log').replaceChildren(); get('packet').textContent = '等待通信'; get('wire').classList.remove('sas-moving'); get('wire').querySelectorAll('[data-sas-channel]').forEach(row => row.classList.remove('active')); render(); }
-      function next() { if (cursor >= queue.length) { pauseScenario(); return; } const [action, value] = queue[cursor++]; act(action, value); if (cursor === queue.length) pauseScenario(); }
+      function next() { if (cursor >= queue.length) { pauseScenario(); return; } if (wireBusy || wireQueue.length) return; const [action, value] = queue[cursor++]; act(action, value); if (cursor === queue.length) pauseScenario(); }
       get('load').addEventListener('click', () => { reset(); queue = scenarios[get('scene').value]; render(); });
       get('next').addEventListener('click', () => { pauseScenario(); next(); });
       get('auto').addEventListener('click', () => { if (!timer && cursor < queue.length) timer = setInterval(next, 1100 / demoRate()); });
