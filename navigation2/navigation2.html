@@ -3680,8 +3680,8 @@ LocalPlanEvaluation results</code></pre></div>
             <rect class="nw-box" x="270" y="12" width="300" height="52" rx="8"/>
             <text x="420" y="33" text-anchor="middle" class="nw-title">on_rcl_preshutdown()</text>
             <text x="420" y="50" text-anchor="middle" class="nw-small">best-effort 收尾（非状态转换）</text>
-            <text x="286" y="86" class="nw-green">② Active → deactivate()</text>
-            <text x="286" y="104" class="nw-green">③ Inactive → cleanup()</text>
+            <text x="286" y="86" class="nw-green">② Active? → 是, deactivate()；否，跳过</text>
+            <text x="286" y="104" class="nw-green">③ Inactive? → 是, cleanup()；否，跳过</text>
             <text x="286" y="122" class="nw-green">④ destroyBond()</text>
             <text x="286" y="142" class="nw-small">收尾完成 → 进程继续关闭</text>
           </svg></div>
@@ -4472,21 +4472,26 @@ int main(int argc, char ** argv) {
           <div class="fib-flow-row" data-channel="status"><div class="fib-flow-node">Action Client<b>Status</b></div><div class="fib-flow-track reverse"><span class="fib-flow-label">← status TOPIC</span><span class="fib-flow-packet" data-fib-packet="status">STATUS</span></div><div class="fib-flow-node">Action Server<b>Status</b></div></div>
         </div></div>`;
       simulation.querySelector('.ros-action-state').before(flow);
-      let phase = 'IDLE', sequence = [], order = 7, iteration = 1, timer = 0, goalNumber = 0, animationTimers = [];
-      function animate(name, label) {
+      let phase = 'IDLE', sequence = [], order = 7, iteration = 1, timer = 0, goalNumber = 0, feedbackBusy = false, animationHandlers = [];
+      function animate(name, label, onEnd) {
         const packet = flow.querySelector('[data-fib-packet="' + name + '"]');
-        if (label) packet.textContent = label;
+        if (!packet) return;
+        if (label != null) packet.textContent = label;
+        animationHandlers = animationHandlers.filter(([p, h]) => { if (p === packet) { p.removeEventListener('animationend', h); return false; } return true; });
         packet.classList.remove('run');
         void packet.offsetWidth;
+        if (onEnd) {
+          const handler = () => { animationHandlers = animationHandlers.filter(x => x[1] !== handler); packet.removeEventListener('animationend', handler); onEnd(); };
+          animationHandlers.push([packet, handler]);
+          packet.addEventListener('animationend', handler);
+        }
         packet.classList.add('run');
       }
-      function scheduleAnimation(name, label, delay) {
-        animationTimers.push(setTimeout(() => animate(name, label), delay));
+      function stopAllAnimations() {
+        animationHandlers.forEach(([p, h]) => p.removeEventListener('animationend', h));
+        animationHandlers = [];
+        flow.querySelectorAll('.fib-flow-packet').forEach(packet => packet.classList.remove('run'));
       }
-      function clearScheduledAnimations() {
-        animationTimers.forEach(clearTimeout); animationTimers = [];
-      }
-      const terminal = () => ['SUCCEEDED', 'CANCELED'].includes(phase);
       function log(channel, text) {
         if (get('log').children.length === 1 && phase !== 'IDLE' && get('log').firstElementChild.textContent.startsWith('设置 order')) get('log').replaceChildren();
         const item = document.createElement('li');
@@ -4497,16 +4502,16 @@ int main(int argc, char ** argv) {
         get('status').textContent = phase;
         get('goal').textContent = goalNumber ? 'G' + goalNumber + ' / order=' + order : '—';
         get('sequence').textContent = sequence.length ? '[' + sequence.join(', ') + ']' : '—';
-        const running = phase === 'EXECUTING';
-        get('order').disabled = running;
-        get('send').disabled = running;
-        get('next').disabled = !running;
-        get('run').disabled = !running || Boolean(timer);
-        get('cancel').disabled = !running;
+        const busy = ['SENDING', 'ACCEPTING', 'REQUESTING', 'EXECUTING', 'CANCELING'].includes(phase);
+        get('order').disabled = busy;
+        get('send').disabled = busy;
+        get('next').disabled = phase !== 'EXECUTING' || feedbackBusy;
+        get('run').disabled = phase !== 'EXECUTING' || Boolean(timer) || feedbackBusy;
+        get('cancel').disabled = phase !== 'EXECUTING';
       }
       function stopTimer() { if (timer) { clearInterval(timer); timer = 0; } }
       function finish() {
-        stopTimer(); clearScheduledAnimations(); phase = 'SUCCEEDED';
+        stopTimer(); phase = 'SUCCEEDED';
         animate('status', 'SUCCEEDED');
         animate('result-response', 'SEQUENCE');
         log('status Topic', 'STATUS_SUCCEEDED');
@@ -4514,40 +4519,63 @@ int main(int argc, char ** argv) {
         render();
       }
       function next() {
-        if (phase !== 'EXECUTING') return;
+        if (phase !== 'EXECUTING' || feedbackBusy) return;
         sequence.push(sequence.at(-1) + sequence.at(-2)); iteration++;
-        animate('feedback', sequence.at(-1));
+        feedbackBusy = true; render();
         log('feedback Topic', 'Feedback.partial_sequence=[' + sequence.join(', ') + ']');
-        if (iteration >= order) finish(); else render();
+        animate('feedback', sequence.at(-1), () => {
+          feedbackBusy = false;
+          if (phase !== 'EXECUTING') { render(); return; }
+          if (iteration >= order) finish(); else render();
+        });
       }
       function send() {
-        stopTimer(); clearScheduledAnimations(); order = Math.max(2, Math.min(20, Number(get('order').value) || 7)); get('order').value = order;
-        goalNumber++; sequence = [0, 1]; iteration = 1; phase = 'EXECUTING';
+        stopTimer(); stopAllAnimations(); feedbackBusy = false;
+        order = Math.max(2, Math.min(20, Number(get('order').value) || 7)); get('order').value = order;
+        goalNumber++; sequence = [0, 1]; iteration = 1; phase = 'SENDING';
         get('log').replaceChildren();
-        animate('goal-request', 'order=' + order);
-        scheduleAnimation('goal-response', 'ACCEPTED', 350);
-        scheduleAnimation('status', 'EXECUTING', 700);
-        scheduleAnimation('result-request', 'GET RESULT', 1050);
-        log('send_goal Service', 'Goal G' + goalNumber + ' {order: ' + order + '} → accepted=true');
-        log('status Topic', 'STATUS_ACCEPTED → STATUS_EXECUTING');
-        log('get_result Service', 'Client 已请求结果；Server 暂存请求，等待任务结束');
+        log('send_goal Service', 'Client 发送 Goal G' + goalNumber + ' {order: ' + order + '} → 等待 Action Server');
         render();
+        animate('goal-request', 'order=' + order, () => {
+          phase = 'ACCEPTING';
+          log('send_goal Service', 'Action Server 收到 Goal，判定 accepted=true，开始执行');
+          log('status Topic', 'STATUS_ACCEPTED → STATUS_EXECUTING');
+          render();
+          animate('status', 'EXECUTING');
+          animate('goal-response', 'ACCEPTED', () => {
+            phase = 'REQUESTING';
+            log('send_goal Service', 'Client 收到 accepted=true，发起 get_result 请求');
+            render();
+            animate('result-request', 'GET RESULT', () => {
+              phase = 'EXECUTING';
+              log('get_result Service', 'Server 收到结果请求并暂存，开始发布 Feedback');
+              render();
+            });
+          });
+        });
       }
       function run() { if (phase === 'EXECUTING' && !timer) { timer = setInterval(next, 450); render(); } }
       function cancel() {
-        if (phase !== 'EXECUTING') return; stopTimer(); clearScheduledAnimations();
-        animate('cancel-request', 'CANCEL');
-        scheduleAnimation('cancel-response', 'ERROR_NONE', 350);
-        scheduleAnimation('status', 'CANCELED', 700);
-        scheduleAnimation('result-response', 'CANCELED', 1050);
-        log('cancel_goal Service', '请求取消 G' + goalNumber + ' → ERROR_NONE');
-        phase = 'CANCELED'; log('status Topic', 'STATUS_CANCELING → STATUS_CANCELED');
-        log('get_result Service', '返回 status=CANCELED，Result.sequence=[' + sequence.join(', ') + ']'); render();
+        if (phase !== 'EXECUTING') return;
+        stopTimer(); stopAllAnimations(); feedbackBusy = false; phase = 'CANCELING';
+        log('cancel_goal Service', 'Client 发送取消请求，等待 Action Server');
+        render();
+        animate('cancel-request', 'CANCEL', () => {
+          log('cancel_goal Service', 'Action Server 收到取消请求，接受并终止任务');
+          animate('cancel-response', 'ERROR_NONE', () => {
+            phase = 'CANCELED';
+            log('cancel_goal Service', 'Client 收到 ERROR_NONE');
+            log('status Topic', 'STATUS_CANCELING → STATUS_CANCELED');
+            log('get_result Service', '返回 status=CANCELED，Result.sequence=[' + sequence.join(', ') + ']');
+            animate('status', 'CANCELED');
+            animate('result-response', 'CANCELED');
+            render();
+          });
+        });
       }
       function reset() {
-        stopTimer(); clearScheduledAnimations();
-        phase = 'IDLE'; sequence = []; iteration = 1; goalNumber = 0;
-        flow.querySelectorAll('.fib-flow-packet').forEach(packet => packet.classList.remove('run'));
+        stopTimer(); stopAllAnimations();
+        phase = 'IDLE'; sequence = []; iteration = 1; goalNumber = 0; feedbackBusy = false;
         get('log').innerHTML = '<li>设置 order 后发送 Goal，观察 3 个 Service 和 2 个 Topic 如何协作。</li>'; render();
       }
       get('send').addEventListener('click', send); get('next').addEventListener('click', next);
