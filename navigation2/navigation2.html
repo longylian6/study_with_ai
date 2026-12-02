@@ -4793,8 +4793,165 @@ client_->async_send_goal(goal, options);`;
         window.scrollTo({ top: window.scrollY + panel.getBoundingClientRect().top - byId('overview-tabs').offsetHeight, behavior: 'instant' });
       });
     }
+    // Offline OccupancyGrid lesson: map indices use a bottom-left origin, unlike canvas pixels.
+    function createOccupancyGridLesson() {
+      const tab = document.createElement('button');
+      tab.id = 'nav2-util-occupancy-tab';
+      tab.textContent = 'OccupancyGrid 消息';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', 'nav2-util-occupancy');
+      tab.setAttribute('aria-selected', 'false');
+      tab.tabIndex = -1;
+      tab.dataset.nav2UtilTab = 'occupancy';
+      byId('nav2-util-topology-tab').before(tab);
+      const panel = document.createElement('section');
+      panel.id = 'nav2-util-occupancy';
+      panel.hidden = true;
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+      panel.innerHTML = `<style>
+        #nav2-util-occupancy .og-grid{display:grid;grid-template-columns:minmax(420px,560px) 275px;gap:14px;align-items:start;justify-content:center}
+        #nav2-util-occupancy .og-card{padding:12px;border:1px solid #d7e3ed;border-radius:8px;background:#f6f9fc;min-width:0}
+        #nav2-util-occupancy p{margin:9px 0}#nav2-util-occupancy h3{margin:12px 0 8px}
+        #nav2-util-occupancy canvas{width:100%;display:block;aspect-ratio:4/3;cursor:crosshair;touch-action:manipulation}
+        #nav2-util-occupancy input{width:65px}#nav2-util-occupancy output{display:block;line-height:1.9}
+        #nav2-util-occupancy .og-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px}
+        #nav2-util-occupancy .og-key{display:inline-block;width:12px;height:12px;border:1px solid #8093a5;vertical-align:middle;margin-right:4px}
+        @media(max-width:1000px){#nav2-util-occupancy .og-grid{grid-template-columns:minmax(0,560px);justify-content:center}}
+      </style>
+      <h2>OccupancyGrid · 一维数组中的二维地图</h2>
+      <p><code>nav_msgs/msg/OccupancyGrid</code> 用规则栅格表达二维环境。</p>
+      <details class="interface-card"><summary><code>OccupancyGrid</code><span>二维占用栅格地图 · ROS 2 Humble</span></summary>
+        <p>定义直接内嵌，离线可读。官方源码：<a href="https://github.com/ros2/common_interfaces/blob/humble/nav_msgs/msg/OccupancyGrid.msg" target="_blank" rel="noopener">OccupancyGrid.msg</a> · <a href="https://github.com/ros2/common_interfaces/blob/humble/nav_msgs/msg/MapMetaData.msg" target="_blank" rel="noopener">MapMetaData.msg</a></p>
+        <dl class="interface-fields"><dt>字段含义</dt><dd><code>header</code> 指定时间戳与参考坐标系；<code>info</code> 描述分辨率、尺寸和 origin；<code>data</code> 保存按行排列的栅格值。</dd></dl>
+        <div class="interface-definition"><h4>完整原始定义（含字段类型、默认值与常量）</h4><pre><code id="og-message"></code></pre></div>
+      </details>
+      <details class="interface-card"><summary><code>MapMetaData</code><span>地图分辨率、尺寸与原点位姿</span></summary>
+        <dl class="interface-fields"><dt>字段含义</dt><dd><code>map_load_time</code> 是地图加载时间；<code>resolution</code> 单位为米/格；<code>width / height</code> 为 X / Y 方向的格数；<code>origin</code> 为 (0,0) 格左下角在参考坐标系中的位姿。</dd></dl>
+        <p class="concept-source"><a href="https://github.com/ros2/common_interfaces/blob/humble/nav_msgs/msg/MapMetaData.msg" target="_blank" rel="noopener">MapMetaData.msg · 源码</a></p>
+        <div class="interface-definition"><h4>完整原始定义（含字段类型、默认值与常量）</h4><pre><code id="og-metadata"></code></pre></div>
+      </details>
+      <div class="concept-grid">
+        <div class="og-card"><h3>① 坐标系与 origin</h3><p><code>header.frame_id = "map"</code>：所有地图位姿都相对于 map 坐标系。平面示例中 +X 向右、+Y 向上，+Z 垂直地图朝外。</p><p><code>origin.position = (-5, -2, 0)</code>，<code>orientation = (0, 0, 0, 1)</code>（x,y,z,w，无旋转）。origin 是 <b>栅格 (0,0) 左下角在 map 中的位姿</b>，不是该格中心，也不是机器人位置。图中的蓝色十字是 map 的 (0,0)，位于二维索引 (10,4) 栅格的左下角。</p></div>
+        <div class="og-card"><h3>② 数值与保存顺序</h3><p>本例采用常用占用地图约定：<b>−1 未知；0 空闲；100 占用；1～99 表示中间占用程度</b>（如 65 表示约 65% 占用概率）。它不是障碍物高度，也不是 Costmap 的 0～255 代价值。</p><p>按行保存，<b>X 先变、Y 后变</b>：<code>i = y × width + x</code>。先底行 (0,0)…(39,0)，再 (0,1)…，最后 (39,29)。数组与屏幕的上到下顺序不同。</p></div>
+      </div>
+      <p>注意：消息原文说明数值由应用决定，并举了 0 / 1 / −1 的例子；<b>本地图明确使用 −1 / 0～100 的约定</b>，不要把原文的 1 直接当作本例的完全占用。</p>
+      <h3>③ 点击仓库地图 · 查看一个栅格</h3>
+      <p>这里的“长 40、宽 30”指 <b>X 方向 40 格、Y 方向 30 格</b>；分辨率 <code>0.5 m/cell</code>，实际范围为 <b>20 × 15 米</b>，共 <code>1,200</code> 个栅格。</p>
+      <div class="og-grid"><div class="og-card">
+        <canvas id="og-canvas" aria-label="40乘30栅格仓库地图，点击查看栅格；也可用右侧X和Y输入框选择"></canvas>
+        <div class="og-legend"><span><i class="og-key" style="background:#fff"></i>0 空闲通道</span><span><i class="og-key" style="background:#253549"></i>100 墙/货架</span><span><i class="og-key" style="background:#b5bec9"></i>−1 未扫描</span><span><i class="og-key" style="background:#ffc566"></i>1～99 不确定占用</span></div>
+        <p>示意仓库：外围墙、六组货架、南侧出入口、右上未扫描区，以及装卸区的低置信度观测。内容为教学合成数据，不连接 ROS。</p>
+      </div><div class="og-card">
+        <label>X <input id="og-x" type="number" min="0" max="39" value="10" step="1"></label>
+        <label>Y <input id="og-y" type="number" min="0" max="29" value="4" step="1"></label>
+        <button id="og-inspect" type="button">定位栅格</button>
+        <p><label><input id="og-lines" type="checkbox" style="width:auto" checked>显示栅格线</label></p>
+        <output id="og-selection" aria-live="polite"></output>
+        <h3>数组 → 坐标</h3><p><code>x = i % 40</code><br><code>y = floor(i / 40)</code></p>
+        <h3>栅格中心 → map</h3><p><code>X = -5 + (x + 0.5) × 0.5</code><br><code>Y = -2 + (y + 0.5) × 0.5</code></p>
+        <p>若 origin 带旋转，则先将局部中心坐标旋转，再加平移：<code>p_map = origin.position + R(origin.orientation) · p_grid</code>。本例无旋转。</p>
+      </div></div>
+      <p><b>边界检验：</b>data[0] ↔ (0,0)，data[39] ↔ (39,0)，data[40] ↔ (0,1)，data[1199] ↔ (39,29)。地图覆盖 X∈[−5,15)、Y∈[−2,13) 米；最上/最右边界不属于有效格子。</p>`;
+      byId('nav2-util-topology').before(panel);
+      byId('og-message').textContent = `# This represents a 2-D grid map
+std_msgs/Header header
+
+# MetaData for the map
+MapMetaData info
+
+# The map data, in row-major order, starting with (0,0).
+# Cell (1, 0) will be listed second, representing the next cell in the x direction.
+# Cell (0, 1) will be at the index equal to info.width, followed by (1, 1).
+# The values inside are application dependent, but frequently,
+# 0 represents unoccupied, 1 represents definitely occupied, and
+# -1 represents unknown.
+int8[] data`;
+      byId('og-metadata').textContent = `# This hold basic information about the characteristics of the OccupancyGrid
+
+# The time at which the map was loaded
+builtin_interfaces/Time map_load_time
+
+# The map resolution [m/cell]
+float32 resolution
+
+# Map width [cells]
+uint32 width
+
+# Map height [cells]
+uint32 height
+
+# The origin of the map [m, m, rad].  This is the real-world pose of the
+# bottom left corner of cell (0,0) in the map.
+geometry_msgs/Pose origin`;
+      const cells = new Int8Array(40 * 30);
+      for (let y=0; y<30; y++) for (let x=0; x<40; x++) {
+        let value = 0;
+        if (x>=30 && y>=22) value=-1;
+        if (x>=27 && x<36 && y>=5 && y<11) value=20 + ((x+y)%4)*15;
+        if ([6,15,24].some(left => x>=left && x<left+3) && ((y>=8 && y<14)||(y>=18 && y<24))) value=100;
+        if (x<1 || x>=39 || y>=29 || (y<1 && (x<17 || x>22))) value=100;
+        cells[y*40+x]=value;
+      }
+      const canvas=byId('og-canvas'), ctx=canvas.getContext('2d');
+      let chosen={x:10,y:4}, layout;
+      function draw() {
+        const width=canvas.getBoundingClientRect().width;
+        if (!width) return;
+        const height=width*3/4, dpr=window.devicePixelRatio || 1;
+        canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
+        ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,width,height);
+        const size=Math.min((width-56)/40,(height-48)/30), left=38, top=12;
+        layout={size,left,top};
+        for(let y=0;y<30;y++) for(let x=0;x<40;x++) {
+          const v=cells[y*40+x];
+          ctx.fillStyle=v<0?'#b5bec9':v===0?'#ffffff':v===100?'#253549':`hsl(${48-v*.3} 95% ${85-v*.35}%)`;
+          ctx.fillRect(left+x*size,top+(29-y)*size,size+.25,size+.25);
+        }
+        ctx.lineWidth=.5; ctx.strokeStyle='#94a3b855';
+        if(byId('og-lines').checked) {
+          ctx.beginPath(); for(let x=0;x<=40;x++){ctx.moveTo(left+x*size,top);ctx.lineTo(left+x*size,top+30*size);}
+          for(let y=0;y<=30;y++){ctx.moveTo(left,top+y*size);ctx.lineTo(left+40*size,top+y*size);} ctx.stroke();
+        }
+        const ox=left+10*size, oy=top+26*size;
+        const axisLength=Math.max(28,Math.min(48,size*4)), arrow=7;
+        ctx.strokeStyle='#0878cf';ctx.fillStyle='#0878cf';ctx.lineWidth=2.8;ctx.lineCap='round';ctx.lineJoin='round';
+        ctx.beginPath();
+        ctx.moveTo(ox,oy);ctx.lineTo(ox+axisLength,oy);
+        ctx.lineTo(ox+axisLength-arrow,oy-arrow*.58);ctx.moveTo(ox+axisLength,oy);ctx.lineTo(ox+axisLength-arrow,oy+arrow*.58);
+        ctx.moveTo(ox,oy);ctx.lineTo(ox,oy-axisLength);
+        ctx.lineTo(ox-arrow*.58,oy-axisLength+arrow);ctx.moveTo(ox,oy-axisLength);ctx.lineTo(ox+arrow*.58,oy-axisLength+arrow);
+        ctx.stroke();
+        ctx.beginPath();ctx.arc(ox,oy,4,0,Math.PI*2);ctx.fill();
+        ctx.font='700 14px sans-serif';ctx.fillText('+X',ox+axisLength+5,oy+5);ctx.fillText('+Y',ox-9,oy-axisLength-7);
+        ctx.font='600 12px sans-serif';ctx.fillText('map (0,0) · index (10,4)',ox+8,oy+18);
+        ctx.lineCap='butt';ctx.lineJoin='miter';
+        ctx.strokeStyle='#ed2777';ctx.lineWidth=2;ctx.strokeRect(left+chosen.x*size,top+(29-chosen.y)*size,size,size);
+        ctx.fillStyle='#30455e';ctx.font='12px sans-serif';ctx.fillText('29',12,top+10);ctx.fillText('Y ↑',8,top+30*size/2);
+        ctx.fillText('0',20,top+30*size);ctx.fillText('grid origin · (0,0)',left,top+30*size+16);
+        ctx.fillText('X → 39',left+40*size-48,top+30*size+16);
+      }
+      function inspect(x,y) {
+        if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=40||y<0||y>=30){byId('og-selection').textContent='请输入整数：X 为 0～39，Y 为 0～29。';return;}
+        chosen={x,y};byId('og-x').value=x;byId('og-y').value=y;
+        const index=y*40+x, value=cells[index];
+        const meaning=value<0?'未知：没有足够观测，不能当作空闲。':value===0?'空闲：本例未检测到障碍。':value===100?'占用：墙体或货架。':`中间占用程度：本例约 ${value}% 的占用概率，并非确定障碍。`;
+        byId('og-selection').innerHTML=`<b>二维索引 (${x}, ${y})</b><br>数组索引：${y} × 40 + ${x} = <b>${index}</b><br><code>data[${index}] = ${value}</code><br>${meaning}<br>格子左下角：(${(-5+x*.5).toFixed(2)}, ${(-2+y*.5).toFixed(2)}) m<br><b>格子中心：(${(-5+(x+.5)*.5).toFixed(2)}, ${(-2+(y+.5)*.5).toFixed(2)}) m</b>`;
+        draw();
+      }
+      canvas.addEventListener('click',event=>{
+        if(!layout)return;const rect=canvas.getBoundingClientRect(),{left,top,size}=layout;
+        const x=Math.floor((event.clientX-rect.left-left)/size), y=29-Math.floor((event.clientY-rect.top-top)/size);
+        if(x>=0&&x<40&&y>=0&&y<30)inspect(x,y);
+      });
+      byId('og-inspect').addEventListener('click',()=>inspect(byId('og-x').valueAsNumber,byId('og-y').valueAsNumber));
+      byId('og-lines').addEventListener('change',draw);
+      new ResizeObserver(draw).observe(canvas);
+      inspect(10,4);
+    }
+    createOccupancyGridLesson();
     const packageTabSets = {
-      nav2_util: {prefix: 'nav2-util', views: ['topology','overview','parse','geometry','grid','robot','lifecycle','velocity'], selected: 'overview'},
+      nav2_util: {prefix: 'nav2-util', views: ['occupancy','topology','overview','parse','geometry','grid','robot','lifecycle','velocity'], selected: 'overview'},
       nav2_ros_common: {prefix: 'ros-common', views: ["basics","topology","module","topics","runtime","tf","validation","services","node"], selected: 'module'},
       nav2_msgs: { prefix: 'nav2-msgs', views: ['module', 'topics', 'services', 'actions'], selected: 'module' },
       nav_2d_msgs: { prefix: 'nav-2d-msgs', views: ['module', 'topics'], selected: 'module' },
