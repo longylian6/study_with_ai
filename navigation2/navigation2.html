@@ -4794,6 +4794,19 @@ client_->async_send_goal(goal, options);`;
       });
     }
     // Offline OccupancyGrid lesson: map indices use a bottom-left origin, unlike canvas pixels.
+    function createWarehouseOccupancyCells() {
+      const cells = new Int8Array(40 * 30);
+      for (let y=0; y<30; y++) for (let x=0; x<40; x++) {
+        let value = 0;
+        if (x>=30 && y>=22) value=-1;
+        // 右侧装卸区：10×10 栅格按行从 0 递增到 99，便于观察渐变占用值。
+        if (x>=28 && x<38 && y>=3 && y<13) value=(y-3)*10+(x-28);
+        if ([6,15,24].some(left => x>=left && x<left+3) && ((y>=8 && y<14)||(y>=18 && y<24))) value=100;
+        if (x<1 || x>=39 || y>=29 || (y<1 && (x<17 || x>22))) value=100;
+        cells[y*40+x]=value;
+      }
+      return cells;
+    }
     function createOccupancyGridLesson() {
       const tab = document.createElement('button');
       tab.id = 'nav2-util-occupancy-tab';
@@ -4810,7 +4823,7 @@ client_->async_send_goal(goal, options);`;
       panel.setAttribute('role', 'tabpanel');
       panel.setAttribute('aria-labelledby', tab.id);
       panel.innerHTML = `<style>
-        #nav2-util-occupancy .og-grid{display:grid;grid-template-columns:minmax(420px,560px) 275px;gap:14px;align-items:start;justify-content:center}
+        #nav2-util-occupancy .og-grid{display:grid;grid-template-columns:minmax(420px,560px) 360px;gap:14px;align-items:stretch;justify-content:center}
         #nav2-util-occupancy .og-card{padding:12px;border:1px solid #d7e3ed;border-radius:8px;background:#f6f9fc;min-width:0}
         #nav2-util-occupancy p{margin:9px 0}#nav2-util-occupancy h3{margin:12px 0 8px}
         #nav2-util-occupancy canvas{width:100%;display:block;aspect-ratio:4/3;cursor:crosshair;touch-action:manipulation}
@@ -4840,8 +4853,8 @@ client_->async_send_goal(goal, options);`;
       <p>这里的“长 40、宽 30”指 <b>X 方向 40 格、Y 方向 30 格</b>；分辨率 <code>0.5 m/cell</code>，实际范围为 <b>20 × 15 米</b>，共 <code>1,200</code> 个栅格。</p>
       <div class="og-grid"><div class="og-card">
         <canvas id="og-canvas" aria-label="40乘30栅格仓库地图，点击查看栅格；也可用右侧X和Y输入框选择"></canvas>
-        <div class="og-legend"><span><i class="og-key" style="background:#fff"></i>0 空闲通道</span><span><i class="og-key" style="background:#253549"></i>100 墙/货架</span><span><i class="og-key" style="background:#b5bec9"></i>−1 未扫描</span><span><i class="og-key" style="background:#ffc566"></i>1～99 不确定占用</span></div>
-        <p>示意仓库：外围墙、六组货架、南侧出入口、右上未扫描区，以及装卸区的低置信度观测。内容为教学合成数据，不连接 ROS。</p>
+        <div class="og-legend"><span><i class="og-key" style="background:#fff"></i>0～99 渐变占用值</span><span><i class="og-key" style="background:#253549"></i>100 墙/货架</span><span><i class="og-key" style="background:#b5bec9"></i>−1 未扫描</span></div>
+        <p>示意仓库：外围墙、六组货架、南侧出入口、右上未扫描区，以及右侧 10×10 装卸区（<code>x=28…37</code>、<code>y=3…12</code>）。装卸区的 <code>data</code> 按行从 0 递增到 99，颜色随数值逐渐加深。内容为教学合成数据，不连接 ROS。</p>
       </div><div class="og-card">
         <label>X <input id="og-x" type="number" min="0" max="39" value="10" step="1"></label>
         <label>Y <input id="og-y" type="number" min="0" max="29" value="4" step="1"></label>
@@ -4884,15 +4897,7 @@ uint32 height
 # The origin of the map [m, m, rad].  This is the real-world pose of the
 # bottom left corner of cell (0,0) in the map.
 geometry_msgs/Pose origin`;
-      const cells = new Int8Array(40 * 30);
-      for (let y=0; y<30; y++) for (let x=0; x<40; x++) {
-        let value = 0;
-        if (x>=30 && y>=22) value=-1;
-        if (x>=27 && x<36 && y>=5 && y<11) value=20 + ((x+y)%4)*15;
-        if ([6,15,24].some(left => x>=left && x<left+3) && ((y>=8 && y<14)||(y>=18 && y<24))) value=100;
-        if (x<1 || x>=39 || y>=29 || (y<1 && (x<17 || x>22))) value=100;
-        cells[y*40+x]=value;
-      }
+      const cells = createWarehouseOccupancyCells();
       const canvas=byId('og-canvas'), ctx=canvas.getContext('2d');
       let chosen={x:10,y:4}, layout;
       function draw() {
@@ -4950,6 +4955,422 @@ geometry_msgs/Pose origin`;
       inspect(10,4);
     }
     createOccupancyGridLesson();
+    function enhanceOccGridValuesCard() {
+      const card = document.querySelector('[data-interface="occ_grid_values"]');
+      if (!card) return;
+      const description = card.querySelector('.interface-fields dd');
+      if (description) description.textContent = '集中定义 OccupancyGrid 中未知、空闲和占用的栅格值常量，避免调用方散落使用数字。';
+      const source = card.querySelector('.concept-source');
+      source.insertAdjacentHTML('beforebegin', `<table class="concept-table" aria-label="OccupancyGrid 栅格取值约定"><thead><tr><th scope="col">常量</th><th scope="col">数值</th><th scope="col">含义</th></tr></thead><tbody>
+        <tr><td><code>OCC_GRID_UNKNOWN</code></td><td><code>-1</code></td><td>未知：尚未观测或无法确定，不能直接视为空闲。</td></tr>
+        <tr><td><code>OCC_GRID_FREE</code></td><td><code>0</code></td><td>空闲：该栅格可按无占用处理。</td></tr>
+        <tr><td><code>OCC_GRID_OCCUPIED</code></td><td><code>100</code></td><td>占用：该栅格存在障碍物或已被占据。</td></tr>
+      </tbody></table><p class="concept-example"><b>注意：</b><code>occ_grid_values.hpp</code> 没有为 <code>1～99</code> 定义常量；应用可将其用作中间占用程度，但发布者与订阅者必须采用一致的解释。</p>`);
+    }
+    enhanceOccGridValuesCard();
+    function enhanceOccGridUtilsCard() {
+      const card = document.querySelector('[data-interface="occ_grid_utils"]');
+      if (!card) return;
+      const source = card.querySelector('.concept-source');
+      source.insertAdjacentHTML('beforebegin', `<h4>代码原理 · 沿用前面的 <a href="#nav2_util" data-nav2-util-tab="occupancy">OccupancyGrid</a></h4>
+        <p><code>世界坐标</code> → 减去 <code>origin</code>、除以 <code>resolution</code> → <code>(mx,my)</code> → <code>my × width + mx</code> → <code>data[index]</code>。</p>
+        <table class="concept-table" aria-label="OccupancyGrid 坐标换算"><thead><tr><th scope="col">函数</th><th scope="col">核心计算</th><th scope="col">结果</th></tr></thead><tbody>
+          <tr><td><code>worldToMap(wx, wy)</code></td><td><code>mx = (wx − origin_x) / resolution</code><br><code>my = (wy − origin_y) / resolution</code></td><td>向下取整到包含该世界坐标的栅格；坐标越界时返回 <code>false</code>。</td></tr>
+          <tr><td><code>mapToWorld(mx, my)</code></td><td><code>wx = origin_x + (mx + 0.5) × resolution</code><br><code>wy = origin_y + (my + 0.5) × resolution</code></td><td>返回该栅格的<b>中心</b>世界坐标，而不是左下角。</td></tr>
+        </tbody></table>
+        <p><b>沿用前例：</b><code>origin=(-5,-2)</code>、<code>resolution=0.5</code> 时，世界坐标 <code>(0.25,0.25)</code> 对应栅格 <code>(10,4)</code>；访问数组时再计算 <code>index = my × width + mx = 170</code>。</p>
+        <p><b>注意：</b><code>worldToMap()</code> 会检查索引边界；源码没有使用 <code>origin.orientation</code>，按未旋转、轴对齐的栅格计算。</p>`);
+    }
+    enhanceOccGridUtilsCard();
+    // Sources for this lesson are pinned and embedded for offline viewing.
+    Object.assign(embeddedSources, {"nav2_util/include/nav2_util/costmap.hpp":"// Copyright (c) 2018 Intel Corporation\n//\n// Licensed under the Apache License, Version 2.0 (the \"License\");\n// you may not use this file except in compliance with the License.\n// You may obtain a copy of the License at\n//\n//     http://www.apache.org/licenses/LICENSE-2.0\n//\n// Unless required by applicable law or agreed to in writing, software\n// distributed under the License is distributed on an \"AS IS\" BASIS,\n// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n// See the License for the specific language governing permissions and\n// limitations under the License.\n\n#ifndef NAV2_UTIL__COSTMAP_HPP_\n#define NAV2_UTIL__COSTMAP_HPP_\n\n#include \u003cvector>\n#include \u003ccstdint>\n\n#include \"nav2_ros_common/lifecycle_node.hpp\"\n#include \"nav2_msgs/msg/costmap.hpp\"\n#include \"nav2_msgs/msg/costmap_meta_data.hpp\"\n#include \"nav_msgs/msg/occupancy_grid.hpp\"\n\nnamespace nav2_util\n{\n\nenum class TestCostmap\n{\n  open_space,\n  bounded,\n  bottom_left_obstacle,\n  top_left_obstacle,\n  maze1,\n  maze2\n};\n\n/**\n * @class nav2_util::Costmap\n * @brief Class for a single layered costmap initialized from an\n * occupancy grid representing the map.\n */\nclass Costmap\n{\npublic:\n  typedef uint8_t CostValue;\n\n  /**\n   * @brief A constructor for nav2_util::Costmap\n   * @param node Ptr to a node\n   * @param trinary_costmap Whether the costmap should be trinary\n   * @param track_unknown_space Whether to track unknown space in costmap\n   * @param lethal_threshold The lethal space cost threshold to use\n   * @param unknown_cost_value Internal costmap cell value for unknown space\n   */\n  Costmap(\n    nav2::LifecycleNode * node, bool trinary_costmap = true, bool track_unknown_space = true,\n    int lethal_threshold = 100, int unknown_cost_value = -1);\n  Costmap() = delete;\n  ~Costmap();\n\n  /**\n   * @brief Set the static map of this costmap\n   * @param occupancy_grid Occupancy grid to populate this costmap with\n   */\n  void set_static_map(const nav_msgs::msg::OccupancyGrid & occupancy_grid);\n\n  /**\n   * @brief Set the test costmap type of this costmap\n   * @param testCostmapType Type of stored costmap to use\n   */\n  void set_test_costmap(const TestCostmap & testCostmapType);\n\n  /**\n   * @brief Get a costmap message from this object\n   * @param specifications Parameters of costmap\n   * @return Costmap msg of this costmap\n   */\n  nav2_msgs::msg::Costmap get_costmap(const nav2_msgs::msg::CostmapMetaData & specifications);\n\n  /**\n   * @brief Get a metadata message from this object\n   * @return Costmap metadata of this costmap\n   */\n  nav2_msgs::msg::CostmapMetaData get_properties() {return costmap_properties_;}\n\n  /**\n   * @brief Get whether some coordinates are free\n   * @return bool if free\n   */\n  bool is_free(const unsigned int x_coordinate, const unsigned int y_coordinate) const;\n\n  /**\n   * @brief Get whether some index in the costmap is free\n   * @return bool if free\n   */\n  bool is_free(const unsigned int index) const;\n\n  // Mapping for often used cost values\n  static const CostValue no_information;\n  static const CostValue lethal_obstacle;\n  static const CostValue inscribed_inflated_obstacle;\n  static const CostValue medium_cost;\n  static const CostValue free_space;\n\nprivate:\n  /**\n   * @brief Get data from the test\n   * @return data\n   */\n  std::vector\u003cuint8_t> get_test_data(const TestCostmap configuration);\n\n  /**\n   * @brief Get the interpreted value in the costmap\n   * @return uint value\n   */\n  uint8_t interpret_value(const int8_t value) const;\n\n  // Costmap isn't itself a node\n  nav2::LifecycleNode * node_;\n\n  // TODO(orduno): For now, only holding costs from static map\n  nav2_msgs::msg::CostmapMetaData costmap_properties_;\n  std::vector\u003cuint8_t> costs_;\n\n  // Static layer parameters\n  bool trinary_costmap_;\n  bool track_unknown_space_;\n  int lethal_threshold_;\n  int unknown_cost_value_;\n\n  // Flags to determine the origin of the costmap\n  bool map_provided_;\n  bool using_test_map_;\n};\n\n}  // namespace nav2_util\n\n#endif  // NAV2_UTIL__COSTMAP_HPP_\n"});
+    function createCostmapLesson() {
+      const card = document.querySelector('[data-interface="costmap"]');
+      if (!card) return;
+      card.querySelector('.interface-fields dd').textContent = 'nav2_util::Costmap 保存一份静态代价图：从 OccupancyGrid 转换取值，或载入内置测试图；支持查询元数据、导出消息及 is_free() 判断。世界坐标换算需配合 occ_grid_utils.hpp。';
+      const lesson = document.createElement('div');
+      lesson.id = 'costmap-lesson';
+      lesson.innerHTML = `<style>
+        #costmap-lesson{font-size:13px}#costmap-lesson h4{margin:16px 0 8px}#costmap-lesson p{margin:8px 0}
+        #costmap-lesson [hidden]{display:none!important}
+        #costmap-lesson .cm-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;background:#eef5fa;border-radius:5px}
+        #costmap-lesson .cm-flow span{padding:6px 9px;background:white;border:1px solid var(--line);border-radius:4px}
+        #costmap-lesson .cm-layout{display:grid;grid-template-columns:minmax(0,520px) minmax(0,360px);gap:14px;justify-content:center;align-items:stretch}
+        #costmap-lesson .cm-box{padding:12px;border:1px solid var(--line);background:#f6f9fc;border-radius:7px;min-width:0}
+        #costmap-lesson canvas{display:block;width:100%;aspect-ratio:4/3;cursor:crosshair;touch-action:manipulation}
+        #costmap-lesson .cm-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:8px 0}
+        #costmap-lesson input[type=number]{width:68px}#costmap-lesson label{display:inline-flex;align-items:center;gap:4px}
+        #costmap-lesson select,#costmap-lesson input[type=number],#costmap-lesson button{font:inherit;padding:4px 6px;border:1px solid #bacddb;border-radius:4px;background:#fff;color:var(--ink);max-width:100%}
+        #costmap-lesson button:hover{background:#e7f3f2}#costmap-lesson fieldset{border:0;padding:0;margin:8px 0}#costmap-lesson legend{font-weight:600}
+        #costmap-lesson fieldset:disabled{opacity:.5}#costmap-lesson output{display:block;line-height:1.9}
+        #costmap-lesson .cm-legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:12px}
+        #costmap-lesson .cm-legend i{display:inline-block;width:11px;height:11px;margin-right:4px;vertical-align:middle;border:1px solid #8a9aa9}
+        #costmap-lesson .cm-note{border-left:3px solid #d69b26;background:#fff9e9;padding:8px 10px}
+        #costmap-lesson .source-code-frame pre{white-space:pre;overflow-wrap:normal}
+        #costmap-lesson .concept-table th:first-child{width:30%}#costmap-lesson .concept-table th:last-child{width:52%}
+        @media(max-width:1100px){#costmap-lesson .cm-layout{grid-template-columns:minmax(0,520px)}}
+      </style>
+      <h3>① 公共接口</h3>
+      <p><code>nav2_util::Costmap</code> 是保存单层静态代价图的辅助类。构造时保存节点和转换参数，随后调用 <code>set_static_map()</code> 或 <code>set_test_costmap()</code> 填充地图。</p>
+      <details open><summary><code>Costmap::Costmap</code> 完整构造函数实现</summary><div class="source-code-frame"><pre><code id="cm-constructor"></code></pre></div></details>
+      <table class="concept-table"><thead><tr><th>构造参数</th><th>默认值</th><th>含义</th></tr></thead><tbody>
+      <tr><td><code>node</code></td><td>必填</td><td><code>nav2::LifecycleNode *</code>，用于日志和当前时间；Costmap 自身不是节点，不接管节点所有权。</td></tr>
+      <tr><td><code>trinary_costmap</code></td><td>true</td><td>三值模式：未知按配置处理；达到阈值为 254，其余为 0。false 时进入比例转换分支，具体实现见第三部分。</td></tr>
+      <tr><td><code>track_unknown_space</code></td><td>true</td><td>输入命中未知值时，true 保留为 255；false 当作空闲 0。</td></tr>
+      <tr><td><code>lethal_threshold</code></td><td>100</td><td>输入占用值 ≥ 此阈值时转为致命障碍 254；未知值判断优先。建议范围 0～100，源码越界只警告，不自动修正。</td></tr>
+      <tr><td><code>unknown_cost_value</code></td><td>−1</td><td>识别输入中的未知值；这里是 OccupancyGrid 的标记值，输出未知代价固定为 255。</td></tr>
+      </tbody></table>
+      <h4>成员变量 · 地图与转换配置</h4>
+      <table class="concept-table"><thead><tr><th>成员</th><th>类型</th><th>用途</th></tr></thead><tbody>
+      <tr><td><code>node_</code></td><td>LifecycleNode *</td><td>保存传入节点，用于日志与时间戳。</td></tr>
+      <tr><td><code>costmap_properties_</code></td><td>CostmapMetaData</td><td>尺寸、分辨率、origin、图层名称、加载及更新时间。</td></tr>
+      <tr><td><code>costs_</code></td><td><b>std::vector&lt;uint8_t&gt;</b></td><td>按行保存代价，范围 <b>0～255</b>；索引为 <code>y × size_x + x</code>。</td></tr>
+      <tr><td><code>trinary_costmap_</code></td><td>bool</td><td>是否启用三值转换。</td></tr>
+      <tr><td><code>track_unknown_space_</code></td><td>bool</td><td>是否保留未知区域。</td></tr>
+      <tr><td><code>lethal_threshold_</code></td><td>int</td><td>致命障碍的输入阈值。</td></tr>
+      <tr><td><code>unknown_cost_value_</code></td><td>int</td><td>输入未知标记。</td></tr>
+      <tr><td><code>map_provided_</code></td><td>bool</td><td><code>set_static_map()</code> 完成后置 true。</td></tr>
+      <tr><td><code>using_test_map_</code></td><td>bool</td><td><code>set_test_costmap()</code> 完成后置 true。</td></tr>
+      </tbody></table>
+      <p><b>类型与语义都发生变化：</b>OccupancyGrid 的 <code>std::vector&lt;int8_t&gt;</code> 元素范围是 −128～127，本例用 −1 / 0～100；Costmap 的 <code>std::vector&lt;uint8_t&gt;</code> 元素范围是 0～255。<code>interpret_value(int8_t) → uint8_t</code> 根据未知值、阈值和模式转换含义，不能仅靠强制类型转换代替。</p>
+      <div class="cm-flow"><span><a href="#nav2_util" data-nav2-util-tab="occupancy">OccupancyGrid</a><br><code>int8[] data</code> · −1 / 0～100</span><b>→</b><span><code>set_static_map()</code><br>逐格调用 <code>interpret_value()</code></span><b>→</b><span><code>costs_</code> · uint8 数组<br><code>get_costmap()</code> 导出</span></div>
+      <p>尺寸、分辨率和 origin 保留下来，<code>costs_[y × size_x + x]</code> 对应原来的同一格。这个类只转换静态图，<b>不会自动计算障碍膨胀</b>；内置测试图则直接提供代价值。</p>
+      <table class="concept-table" aria-label="nav2_util Costmap 代价值"><thead><tr><th scope="col">常量</th><th scope="col">数值</th><th scope="col">含义 / is_free()</th></tr></thead><tbody>
+        <tr><td><code>free_space</code></td><td>0</td><td>空闲，返回 true。</td></tr>
+        <tr><td><code>medium_cost</code></td><td>128</td><td>测试图中的中等代价，返回 true；不是 128% 占用概率。</td></tr>
+        <tr><td><code>inscribed_inflated_obstacle</code></td><td>253</td><td>内切膨胀障碍代价，返回 false；本类不生成膨胀层。</td></tr>
+        <tr><td><code>lethal_obstacle</code></td><td>254</td><td>致命障碍，返回 false。</td></tr>
+        <tr><td><code>no_information</code></td><td>255</td><td>未知区域，返回 false。</td></tr>
+      </tbody></table>
+      <p><code>is_free()</code> 实际判断 <b>cost &lt; 253</b>，因此 1～252 也返回 true。它只检查一个格子的代价，不进行机器人足迹或路径碰撞检测。</p>
+      <table class="concept-table"><thead><tr><th>公共查询接口</th><th>返回类型</th><th>作用</th></tr></thead><tbody>
+      <tr><td><code>is_free(x,y)</code><br><code>is_free(index)</code></td><td>bool</td><td>二维索引转为一维索引后检查 <code>costs_[index] &lt; 253</code>；无边界检查，需先确认地图已载入且索引有效。</td></tr>
+      <tr><td><code>get_properties()</code></td><td>CostmapMetaData</td><td>返回当前元数据的副本，便于读取尺寸、分辨率和 origin。</td></tr>
+      <tr><td><code>get_costmap(specifications)</code></td><td>nav2_msgs::msg::Costmap</td><td>复制元数据与整个 costs_ 数组到消息；时间戳取 node_->now()，frame_id 固定为 map。当前忽略 specifications，不裁剪地图，也不自动发布。</td></tr>
+      </tbody></table>
+      <p class="cm-note">源码细节：<code>map_provided_</code> 和 <code>using_test_map_</code> 在本提交的构造函数中未初始化；<code>get_costmap()</code> 虽有未载入时抛异常的判断，但不能依赖未初始化标志。实际使用应初始化这两个标志，并先载入地图再查询。</p>
+      <h3>② 内置测试例子和接口</h3>
+      <p><code>set_test_costmap(TestCostmap::maze2)</code> 是公共入口：设置 10×10、1 m/cell、origin=(0,0)、无旋转，时间取当前节点时间，layer 为 <code>master</code>；随后调用私有 <code>get_test_data(type)</code> 取得 <code>vector&lt;uint8_t&gt;</code>，直接赋给 costs_，并设置 using_test_map_。这些值已经是代价，不经过 interpret_value()。</p>
+      <p><code>get_test_data()</code> 按枚举返回六个硬编码数组之一，未匹配时返回 open_space。数组第一行对应 y=0，画在底部；bottom_left / top_left 沿用源码命名，实际障碍位置以索引为准。</p>
+      <div id="cm-test-simulation"></div>
+      <h3>③ 沿用 40×30 仓库 OccupancyGrid</h3>
+      <p><code>set_static_map(grid)</code> 复制 resolution、width / height 和 origin；用节点当前时间设置加载/更新时间，layer 为 <code>Master</code>。将 costs_ 调整为 width × height，按原数组顺序逐格调用私有 <code>interpret_value()</code>，最后设置 map_provided_。它不生成膨胀层，也不保留原 header.frame_id。</p>
+      <p><b>转换顺序：</b>命中未知标记 → 按 track_unknown_space 输出 255 或 0；否则 ≥ 阈值 → 254；否则三值模式 → 0；否则按比例计算。下面可切换原始图与转换结果，并点击同一格比较。</p>
+      <details><summary>查看核心 C++ 摘录 · 转换分支与索引查询</summary><div class="source-code-frame"><pre><code id="cm-source-excerpt"></code></pre></div></details>
+      <p class="cm-note"><b>本提交的实现细节：</b><code>static_cast&lt;double&gt;(value / lethal_threshold_)</code> 先做整数除法，再转 double。因此关闭三值模式后，0～阈值以下的整数仍得到 0；仿真按这段源码计算，不显示理想化的渐变结果。</p>
+      <p class="cm-note"><b>转换实现对照：</b>默认模式保留 <code>nav2_util</code> 的整数除法缺陷；右侧选项打开后，使用官方 <code>StaticLayer</code> 的 <code>static_cast&lt;double&gt;(value) / lethal_threshold_</code> 浮点修正，地图颜色和查询结果会显示比例代价。</p>
+      <div id="cm-simulation">
+      <div class="cm-controls"><label hidden>地图来源 <select id="cm-mode"><option value="warehouse">沿用 40×30 仓库 OccupancyGrid</option></select></label></div>
+      <fieldset id="cm-settings"><legend>构造参数 · 应用于静态图转换</legend><div class="cm-controls">
+        <label><input id="cm-trinary" type="checkbox" checked>三值模式（trinary_costmap）</label><label><input id="cm-unknown" type="checkbox" checked>跟踪未知（track_unknown_space）</label><label>障碍阈值（lethal_threshold）<input id="cm-threshold" type="number" min="0" max="100" step="1" value="100"></label><span><code>unknown_cost_value = -1</code></span>
+      </div></fieldset>
+      <p id="cm-map-description"></p>
+      <div class="cm-layout"><div class="cm-box">
+        <label>画布显示 <select id="cm-view"><option value="cost">转换后的 Costmap</option><option value="occupancy">原始 OccupancyGrid</option></select></label>
+        <canvas id="cm-canvas" aria-label="交互代价地图，可点击格子或使用右侧索引输入框查询"></canvas>
+        <div id="cm-legend" class="cm-legend"></div><p id="cm-counts"></p>
+      </div><div class="cm-box">
+        <div class="cm-controls"><label><input id="cm-lines" type="checkbox" checked>显示栅格线</label></div>
+        <div class="cm-controls"><label>mx <input id="cm-x" type="number" min="0" max="39" step="1" value="33"></label><label>my <input id="cm-y" type="number" min="0" max="29" step="1" value="9"></label><button id="cm-inspect" type="button">定位栅格</button></div>
+        <div class="cm-controls" id="cm-samples"></div>
+        <label class="cm-fix-option"><input id="cm-float-correction" type="checkbox">使用 StaticLayer 修正后的浮点除法（需关闭三值模式）</label>
+        <p id="cm-float-note" class="cm-note"><b>转换对照：</b>默认按 <code>nav2_util::Costmap</code> 当前源码计算；勾选后按 Nav2 <code>StaticLayer</code> 的浮点表达式计算，用于比较修正前后的代价值。</p>
+        <output id="cm-selection" aria-live="polite"></output>
+        <h4>从世界坐标找格子</h4>
+        <div class="cm-controls"><label>wx <input id="cm-wx" type="number" step="any" value="11.75"></label><label>wy <input id="cm-wy" type="number" step="any" value="2.75"></label><button id="cm-world" type="button">换算并查询</button></div>
+        <p><code>mx = floor((wx − origin_x) / resolution)</code><br><code>my = floor((wy − origin_y) / resolution)</code></p>
+        <output id="cm-world-result" aria-live="polite"></output>
+      </div></div>
+      <p>操作建议：选“占用值 65”并把阈值从 100 改到 60；选“未知”切换跟踪未知区域，观察同一格的转换结果。修改参数相当于重新构造 Costmap 并载入整图。仿真离线运行，未接入 ROS。</p></div>`;
+      card.querySelector('.concept-source').before(lesson);
+      const cpp = embeddedSources['nav2_util/src/costmap.cpp'];
+      const excerpt = cpp.slice(cpp.indexOf('uint8_t Costmap::interpret_value'), cpp.lastIndexOf('}  // namespace nav2_util')).trim();
+      byId('cm-source-excerpt').innerHTML = renderSource(excerpt, 'costmap.cpp');
+      const ctorStart = cpp.indexOf('Costmap::Costmap(');
+      const ctorEnd = cpp.indexOf('Costmap::~Costmap', ctorStart);
+      byId('cm-constructor').innerHTML = renderSource(cpp.slice(ctorStart, ctorEnd).trim(), 'costmap.cpp');
+      const testRoot = byId('cm-simulation').cloneNode(true);
+      testRoot.id = 'cmt-simulation';
+      testRoot.querySelectorAll('[id]').forEach(el => el.id = el.id.replace(/^cm-/, 'cmt-'));
+      byId('cm-test-simulation').append(testRoot);
+      const testNames = {open_space:'全空闲', bounded:'未知边框', bottom_left_obstacle:'障碍 x=2…4，y=5…7', top_left_obstacle:'障碍 x=2…4，y=2…4', maze1:'迷宫', maze2:'迷宫 · 含 128 和 253'};
+      const testMode = byId('cmt-mode');
+      testMode.parentElement.hidden = false;
+      testMode.replaceChildren(...Object.entries(testNames).map(([value,label]) => new Option(value+' · '+label,value)));
+      testMode.value = 'maze2';
+      byId('cmt-settings').hidden = true;
+      byId('cmt-float-correction').parentElement.hidden = true;
+      byId('cmt-float-note').hidden = true;
+      byId('cmt-view').parentElement.hidden = true;
+      testRoot.lastElementChild.textContent = '选择任意内置地图，再点击栅格查看 uint8_t 代价、一维索引与 is_free() 结果。maze2 可对比 128（true）、253（false）、254（false）和 255（false）。';
+      // Read the exact arrays from the already embedded, pinned C++ source.
+      const testMaps = {};
+      const symbols = {n:255,x:254,i:253,u:128,o:0};
+      const arrays = {open_space:'costmapFree',bounded:'costmapBounded',bottom_left_obstacle:'costmapObstacleBL',top_left_obstacle:'costmapObstacleTL',maze1:'costmapMaze',maze2:'costmapMaze2'};
+      for (const [name,variable] of Object.entries(arrays)) {
+        const tail = cpp.slice(cpp.indexOf('vector<uint8_t> '+variable+' ='));
+        const body = tail.slice(tail.indexOf('{')+1,tail.indexOf('};')).replace(/\/\/[^\n]*/g,'');
+        const values = body.split(',').map(token => symbols[token.trim()]);
+        if(values.length !== 100 || values.some(v=>v===undefined)) throw Error('Invalid embedded test map: '+name);
+        testMaps[name] = Uint8Array.from(values);
+      }
+      setupSimulation(byId('cm-simulation'), false);
+      setupSimulation(testRoot, true);
+      function setupSimulation(root, isTest) {
+      const byId = id => root.querySelector('#'+(isTest ? id.replace(/^cm-/, 'cmt-') : id));
+      const warehouse = createWarehouseOccupancyCells();
+      const canvas = byId('cm-canvas'), ctx = canvas.getContext('2d');
+      let state, layout, selected = isTest ? {x:3,y:2} : {x:33,y:9};
+      function convert(value) {
+        if (value === -1) return {cost:state.track ? 255 : 0, reason:state.track ? '命中未知值 → 跟踪未知 → no_information' : '命中未知值 → 不跟踪未知 → free_space'};
+        if (value >= state.threshold) return {cost:254, reason:`${value} ≥ ${state.threshold} → lethal_obstacle`};
+        if (state.trinary) return {cost:0, reason:`${value} < ${state.threshold} → 三值模式 → free_space`};
+        const scale = state.floatFix ? value / state.threshold : Math.trunc(value / state.threshold);
+        return {cost:Math.trunc(scale * 254), reason:state.floatFix ? `浮点除法 ${value} / ${state.threshold} = ${scale.toFixed(2)} → ${Math.trunc(scale * 254)}` : `整数除法 ${value} / ${state.threshold} = ${scale} → ${scale} × 254 = ${scale * 254}`};
+      }
+      function costMeaning(value) {
+        return value===255 ? '未知' : value===254 ? '致命障碍' : value===253 ? '内切膨胀障碍代价' : value===0 ? '空闲' : '中间代价';
+      }
+      function rebuild() {
+        const threshold = byId('cm-threshold').valueAsNumber;
+        if (!Number.isInteger(threshold) || threshold<0 || threshold>100) {byId('cm-threshold').reportValidity();return;}
+        const test = isTest;
+        state = {test,width:test?10:40,height:test?10:30,resolution:test?1:.5,ox:test?0:-5,oy:test?0:-2,
+          threshold,trinary:byId('cm-trinary').checked,track:byId('cm-unknown').checked,
+          floatFix:!test && byId('cm-float-correction').checked};
+        state.costs = test ? testMaps[byId('cm-mode').value] : Uint8Array.from(warehouse, value=>convert(value).cost);
+        byId('cm-settings').disabled = test;
+        byId('cm-view').disabled = test;
+        if(test)byId('cm-view').value='cost';
+        byId('cm-x').max=state.width-1;byId('cm-y').max=state.height-1;
+        byId('cm-map-description').textContent = test ? '源码原样测试数据：10×10 格，1 m/cell，origin=(0,0)。直接载入 costs_，不经过 interpret_value()，转换参数在此模式下不生效。' : '沿用前例：40×30 格，0.5 m/cell，origin=(-5,-2)，实际 20×15 m；map (0,0) 位于栅格 (10,4) 的左下角；右侧 10×10 区域的 OccupancyGrid.data 按行从 0 到 99，(33,9)=65。';
+        const samples = test ? [...new Set(state.costs)].sort((a,b)=>a-b).map(value=>{const i=state.costs.indexOf(value);return [String(value),i%10,Math.floor(i/10)];}) : [['占用值 65',33,9],['未知',31,25],['障碍',6,8],['空闲',10,4]];
+        byId('cm-samples').replaceChildren(...samples.map(([label,x,y])=>{
+          const button=document.createElement('button');button.type='button';button.textContent=label;
+          button.addEventListener('click',()=>inspect(x,y));return button;
+        }));
+        byId('cm-world-result').textContent='';
+        inspect(Math.min(selected.x,state.width-1),Math.min(selected.y,state.height-1));
+      }
+      function inspect(x,y) {
+        if (!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=state.width||y>=state.height) {
+          byId('cm-world-result').textContent=`索引越界：mx 需为 0～${state.width-1}，my 需为 0～${state.height-1} 的整数；未调用 is_free()。`;return;
+        }
+        selected={x,y};byId('cm-x').value=x;byId('cm-y').value=y;
+        const i=y*state.width+x,cost=state.costs[i],wx=state.ox+(x+.5)*state.resolution,wy=state.oy+(y+.5)*state.resolution;
+        const mapping=state.test ? `测试图直接提供 <code>costs_[${i}] = ${cost}</code>` : `<code>OccupancyGrid.data[${i}] = ${warehouse[i]}</code><br>↓ ${convert(warehouse[i]).reason}<br><code>costs_[${i}] = ${cost}</code>`;
+        byId('cm-selection').innerHTML=`<b>二维索引 (${x}, ${y})</b><br>数组索引：${y} × ${state.width} + ${x} = <b>${i}</b><br>${mapping}<br>代价含义：<b>${costMeaning(cost)}</b><br><code>is_free(${x}, ${y}) = ${cost<253}</code><br>判断：${cost} &lt; 253 → <b>${cost<253?'true':'false'}</b><br>格子中心：(${wx.toFixed(2)}, ${wy.toFixed(2)}) m`;
+        byId('cm-wx').value=wx;byId('cm-wy').value=wy;byId('cm-world-result').textContent='';
+        draw();
+      }
+      function draw() {
+        const rect=canvas.getBoundingClientRect();if(!rect.width||!state)return;
+        const width=rect.width,height=width*.75,dpr=window.devicePixelRatio||1;
+        canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+        const size=Math.min((width-58)/state.width,(height-50)/state.height),left=(width-state.width*size+28)/2,top=12;
+        layout={size,left,top};const raw=!state.test&&byId('cm-view').value==='occupancy',data=raw?warehouse:state.costs;
+        const color=v=>raw?(v===-1?'#b5bec9':v===100?'#253549':v===0?'#ffffff':`hsl(${48-v*.3} 95% ${85-v*.35}%)`):(v===255?'#b5bec9':v===254?'#253549':v===253?'#cf3f65':v===0?'#ffffff':state.floatFix?`hsl(${48-v*.3} 95% ${85-v*.35}%)`:'#f4b44c');
+        for(let y=0;y<state.height;y++)for(let x=0;x<state.width;x++){
+          ctx.fillStyle=color(data[y*state.width+x]);ctx.fillRect(left+x*size,top+(state.height-1-y)*size,size+.25,size+.25);
+        }
+        if(byId('cm-lines').checked){ctx.strokeStyle='#8398ac66';ctx.lineWidth=.5;ctx.beginPath();
+          for(let x=0;x<=state.width;x++){ctx.moveTo(left+x*size,top);ctx.lineTo(left+x*size,top+state.height*size);}
+          for(let y=0;y<=state.height;y++){ctx.moveTo(left,top+y*size);ctx.lineTo(left+state.width*size,top+y*size);}ctx.stroke();}
+        const ax=left-state.ox/state.resolution*size,ay=top+(state.height+state.oy/state.resolution)*size,len=Math.min(32,size*3);
+        ctx.strokeStyle='#0878cf';ctx.fillStyle='#0878cf';ctx.lineWidth=2.5;ctx.beginPath();
+        ctx.moveTo(ax,ay-len);ctx.lineTo(ax,ay);ctx.lineTo(ax+len,ay);ctx.moveTo(ax+len-5,ay-4);ctx.lineTo(ax+len,ay);ctx.lineTo(ax+len-5,ay+4);
+        ctx.moveTo(ax-4,ay-len+5);ctx.lineTo(ax,ay-len);ctx.lineTo(ax+4,ay-len+5);ctx.stroke();
+        ctx.font='bold 12px sans-serif';ctx.fillText('+X',ax+len+4,ay-3);ctx.fillText('+Y',ax+5,ay-len-3);
+        if(!state.test){ctx.font='11px sans-serif';ctx.fillText('map (0,0)',ax+5,ay+15);}
+        const sx=left+selected.x*size,sy=top+(state.height-1-selected.y)*size;
+        ctx.strokeStyle='#ffffff';ctx.lineWidth=4;ctx.strokeRect(sx,sy,size,size);ctx.strokeStyle='#e71883';ctx.lineWidth=2;ctx.strokeRect(sx,sy,size,size);
+        ctx.fillStyle='#30455e';ctx.font='12px sans-serif';ctx.fillText(String(state.height-1),left-25,top+10);ctx.fillText('0',left-16,top+state.height*size);ctx.fillText('Y ↑',left-32,top+state.height*size/2);
+        ctx.fillText(state.test?'grid / map (0,0)':'grid (0,0)',left,top+state.height*size+22);ctx.fillText('X → '+(state.width-1),left+state.width*size-46,top+state.height*size+22);
+        const legend=raw?[['#fff','0 空闲'],['#ffc566','1～99 占用程度'],['#253549','100 占用'],['#b5bec9','−1 未知']]:[['#fff','0 空闲'],['#f4b44c','1～252 中间代价'],['#cf3f65','253 膨胀障碍'],['#253549','254 致命障碍'],['#b5bec9','255 未知']];
+        byId('cm-legend').innerHTML=legend.map(([c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('');
+        const free=state.costs.reduce((n,c)=>n+(c<253),0);byId('cm-counts').textContent=`${state.costs.length} 格 · is_free() 为 true：${free} 格；false：${state.costs.length-free} 格。`;
+      }
+      canvas.addEventListener('click',event=>{
+        if(!layout)return;const r=canvas.getBoundingClientRect(),{size,left,top}=layout,x=Math.floor((event.clientX-r.left-left)/size),y=state.height-1-Math.floor((event.clientY-r.top-top)/size);
+        if(x>=0&&x<state.width&&y>=0&&y<state.height)inspect(x,y);
+      });
+      byId('cm-inspect').addEventListener('click',()=>inspect(byId('cm-x').valueAsNumber,byId('cm-y').valueAsNumber));
+      byId('cm-world').addEventListener('click',()=>{
+        const wx=byId('cm-wx').valueAsNumber,wy=byId('cm-wy').valueAsNumber;
+        const x=Math.floor((wx-state.ox)/state.resolution),y=Math.floor((wy-state.oy)/state.resolution);
+        if(!Number.isFinite(wx)||!Number.isFinite(wy)||x<0||y<0||x>=state.width||y>=state.height){byId('cm-world-result').textContent='世界坐标无效或越界：worldToMap() 不得到有效栅格，未访问数组。';return;}
+        inspect(x,y);byId('cm-wx').value=wx;byId('cm-wy').value=wy;
+        byId('cm-world-result').textContent=`(${wx}, ${wy}) m → (${x}, ${y}) → index ${y*state.width+x}；中心坐标见上方。`;
+      });
+      ['cm-mode','cm-trinary','cm-unknown','cm-threshold','cm-float-correction'].forEach(id=>byId(id).addEventListener('change',rebuild));
+      ['cm-view','cm-lines'].forEach(id=>byId(id).addEventListener('change',draw));
+      new ResizeObserver(draw).observe(canvas);card.addEventListener('toggle',draw);rebuild();
+      }
+    }
+    createCostmapLesson();
+    // Both headers match commit 64d5227338a6a8fef50bbae47e704cc9957e2baf.
+    Object.assign(embeddedSources, {"nav2_util/include/nav2_util/line_iterator.hpp":"// Copyright (c) 2012, Willow Garage, Inc.\n// All rights reserved.\n//\n// Software License Agreement (BSD License 2.0)\n//\n// Redistribution and use in source and binary forms, with or without\n// modification, are permitted provided that the following conditions\n// are met:\n//\n//  * Redistributions of source code must retain the above copyright\n//    notice, this list of conditions and the following disclaimer.\n//  * Redistributions in binary form must reproduce the above\n//    copyright notice, this list of conditions and the following\n//    disclaimer in the documentation and/or other materials provided\n//    with the distribution.\n//  * Neither the name of the Willow Garage, Inc. nor the names of its\n//    contributors may be used to endorse or promote products derived\n//    from this software without specific prior written permission.\n//\n// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS\n// \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT\n// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS\n// FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE\n// COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,\n// INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,\n// BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;\n// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\n// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT\n// LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN\n// ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE\n// POSSIBILITY OF SUCH DAMAGE.\n\n#ifndef NAV2_UTIL__LINE_ITERATOR_HPP_\n#define NAV2_UTIL__LINE_ITERATOR_HPP_\n\n#include \u003cstdlib.h>\n\nnamespace nav2_util\n{\n\n\n/**\n * @class nav2_util::LineIterator\n * @brief An iterator implementing Bresenham Ray-Tracing.\n */\nclass LineIterator\n{\npublic:\n  /**\n   * @brief A constructor for LineIterator\n   * @param x0 Starting x\n   * @param y0 Starting y\n   * @param x1 Ending x\n   * @param y1 Ending y\n   */\n  LineIterator(int x0, int y0, int x1, int y1)\n  : x0_(x0),\n    y0_(y0),\n    x1_(x1),\n    y1_(y1),\n    x_(x0),    // X and Y start of at first endpoint.\n    y_(y0),\n    deltax_(abs(x1 - x0)),\n    deltay_(abs(y1 - y0)),\n    curpixel_(0)\n  {\n    if (x1_ >= x0_) {                // The x-values are increasing\n      xinc1_ = 1;\n      xinc2_ = 1;\n    } else {                      // The x-values are decreasing\n      xinc1_ = -1;\n      xinc2_ = -1;\n    }\n\n    if (y1_ >= y0_) {               // The y-values are increasing\n      yinc1_ = 1;\n      yinc2_ = 1;\n    } else {                      // The y-values are decreasing\n      yinc1_ = -1;\n      yinc2_ = -1;\n    }\n\n    if (deltax_ >= deltay_) {        // There is at least one x-value for every y-value\n      xinc1_ = 0;                  // Don't change the x when numerator >= denominator\n      yinc2_ = 0;                  // Don't change the y for every iteration\n      den_ = deltax_;\n      num_ = deltax_ / 2;\n      numadd_ = deltay_;\n      numpixels_ = deltax_;         // There are more x-values than y-values\n    } else {                      // There is at least one y-value for every x-value\n      xinc2_ = 0;                  // Don't change the x for every iteration\n      yinc1_ = 0;                  // Don't change the y when numerator >= denominator\n      den_ = deltay_;\n      num_ = deltay_ / 2;\n      numadd_ = deltax_;\n      numpixels_ = deltay_;         // There are more y-values than x-values\n    }\n  }\n\n  /**\n   * @brief If the iterator is valid\n   * @return bool If valid\n   */\n  bool isValid() const\n  {\n    return curpixel_ \u003c= numpixels_;\n  }\n\n  /**\n   * @brief Advance iteration along the line\n   */\n  void advance()\n  {\n    num_ += numadd_;              // Increase the numerator by the top of the fraction\n    if (num_ >= den_) {           // Check if numerator >= denominator\n      num_ -= den_;               // Calculate the new numerator value\n      x_ += xinc1_;               // Change the x as appropriate\n      y_ += yinc1_;               // Change the y as appropriate\n    }\n    x_ += xinc2_;                 // Change the x as appropriate\n    y_ += yinc2_;                 // Change the y as appropriate\n\n    curpixel_++;\n  }\n\n  /**\n   * @brief Get current X value\n   * @return X\n   */\n  int getX() const\n  {\n    return x_;\n  }\n\n  /**\n   * @brief Get current Y value\n   * @return Y\n   */\n  int getY() const\n  {\n    return y_;\n  }\n\n  /**\n   * @brief Get initial X value\n   * @return X\n   */\n  int getX0() const\n  {\n    return x0_;\n  }\n\n  /**\n   * @brief Get initial Y value\n   * @return Y\n   */\n  int getY0() const\n  {\n    return y0_;\n  }\n\n  /**\n   * @brief Get terminal X value\n   * @return X\n   */\n  int getX1() const\n  {\n    return x1_;\n  }\n\n  /**\n   * @brief Get terminal Y value\n   * @return Y\n   */\n  int getY1() const\n  {\n    return y1_;\n  }\n\nprivate:\n  int x0_;  ///\u003c X coordinate of first end point.\n  int y0_;  ///\u003c Y coordinate of first end point.\n  int x1_;  ///\u003c X coordinate of second end point.\n  int y1_;  ///\u003c Y coordinate of second end point.\n\n  int x_;  ///\u003c X coordinate of current point.\n  int y_;  ///\u003c Y coordinate of current point.\n\n  int deltax_;  ///\u003c Difference between Xs of endpoints.\n  int deltay_;  ///\u003c Difference between Ys of endpoints.\n\n  int curpixel_;  ///\u003c index of current point in line loop.\n\n  int xinc1_, xinc2_, yinc1_, yinc2_;\n  int den_, num_, numadd_, numpixels_;\n};\n\n}  // end namespace nav2_util\n\n#endif  // NAV2_UTIL__LINE_ITERATOR_HPP_\n","nav2_util/include/nav2_util/raytrace_line_2d.hpp":"// Copyright (c) 2008, 2013, Willow Garage, Inc.\n// All rights reserved.\n//\n// Software License Agreement (BSD License 2.0)\n//\n// Redistribution and use in source and binary forms, with or without\n// modification, are permitted provided that the following conditions\n// are met:\n//\n//  * Redistributions of source code must retain the above copyright\n//    notice, this list of conditions and the following disclaimer.\n//  * Redistributions in binary form must reproduce the above\n//    copyright notice, this list of conditions and the following\n//    disclaimer in the documentation and/or other materials provided\n//    with the distribution.\n//  * Neither the name of Willow Garage, Inc. nor the names of its\n//    contributors may be used to endorse or promote products derived\n//    from this software without specific prior written permission.\n//\n// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS\n// \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT\n// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS\n// FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE\n// COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,\n// INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,\n// BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;\n// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\n// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT\n// LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN\n// ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE\n// POSSIBILITY OF SUCH DAMAGE.\n//\n// Author: Eitan Marder-Eppstein\n//         David V. Lu!!\n\n#ifndef NAV2_UTIL__RAYTRACE_LINE_2D_HPP_\n#define NAV2_UTIL__RAYTRACE_LINE_2D_HPP_\n\n#include \u003climits.h>\n#include \u003calgorithm>\n#include \u003ccmath>\n\nnamespace nav2_util\n{\n\n/**\n * @brief get the sign of an int\n */\ninline int sign(int x)\n{\n  return x > 0 ? 1 : -1;\n}\n\n/**\n * @brief  A 2D implementation of Bresenham's raytracing algorithm...\n * applies an action at each step\n */\ntemplate\u003cclass ActionType>\ninline void bresenham2D(\n  ActionType at, unsigned int abs_da, unsigned int abs_db, int error_b,\n  int offset_a, int offset_b, unsigned int offset,\n  unsigned int max_length)\n{\n  unsigned int end = std::min(max_length, abs_da);\n  for (unsigned int i = 0; i \u003c end; ++i) {\n    at(offset);\n    offset += offset_a;\n    error_b += abs_db;\n    if ((unsigned int)error_b >= abs_da) {\n      offset += offset_b;\n      error_b -= abs_da;\n    }\n  }\n  at(offset);\n}\n\n/**\n * @brief  Raytrace a line and apply some action at each step\n * @param  at The action to take... a functor\n * @param  x0 The starting x coordinate\n * @param  y0 The starting y coordinate\n * @param  x1 The ending x coordinate\n * @param  y1 The ending y coordinate\n * @param  step_x OX-step on map\n * @param  max_length The maximum desired length of the segment...\n * allows you to not go all the way to the endpoint\n * @param  min_length The minimum desired length of the segment\n */\ntemplate\u003cclass ActionType>\ninline void raytraceLine(\n  ActionType at, unsigned int x0, unsigned int y0, unsigned int x1,\n  unsigned int y1, unsigned int step_x,\n  unsigned int max_length = UINT_MAX, unsigned int min_length = 0)\n{\n  int dx_full = x1 - x0;\n  int dy_full = y1 - y0;\n\n  // we need to chose how much to scale our dominant dimension,\n  // based on the maximum length of the line\n  double dist = std::hypot(dx_full, dy_full);\n  if (dist \u003c min_length) {\n    return;\n  }\n\n  unsigned int min_x0, min_y0;\n  if (dist > 0.0) {\n    // Adjust starting point and offset to start from min_length distance\n    min_x0 = (unsigned int)(x0 + dx_full / dist * min_length);\n    min_y0 = (unsigned int)(y0 + dy_full / dist * min_length);\n  } else {\n    // dist can be 0 if [x0, y0]==[x1, y1].\n    // In this case only this cell should be processed.\n    min_x0 = x0;\n    min_y0 = y0;\n  }\n  unsigned int offset = min_y0 * step_x + min_x0;\n\n  int dx = x1 - min_x0;\n  int dy = y1 - min_y0;\n\n  unsigned int abs_dx = abs(dx);\n  unsigned int abs_dy = abs(dy);\n\n  int offset_dx = sign(dx);\n  int offset_dy = sign(dy) * step_x;\n\n  double scale = (dist == 0.0) ? 1.0 : std::min(1.0, max_length / dist);\n  // if x is dominant\n  if (abs_dx >= abs_dy) {\n    int error_y = abs_dx / 2;\n\n    bresenham2D(\n      at, abs_dx, abs_dy, error_y, offset_dx, offset_dy, offset, (unsigned int)(scale * abs_dx));\n    return;\n  }\n\n  // otherwise y is dominant\n  int error_x = abs_dy / 2;\n\n  bresenham2D(\n    at, abs_dy, abs_dx, error_x, offset_dy, offset_dx, offset, (unsigned int)(scale * abs_dy));\n}\n\n}  // namespace nav2_util\n\n#endif  // NAV2_UTIL__RAYTRACE_LINE_2D_HPP_\n"});
+    // Follow the integer updates in the pinned C++ headers; frames are visits before advancing.
+    function buildGridLineTrace(kind, config) {
+      const {x0,y0,x1,y1,width}=config, ray=kind==='ray';
+      const dxFull=x1-x0,dyFull=y1-y0,dist=Math.hypot(dxFull,dyFull);
+      const min=ray?config.min:0,max=ray?config.max:4294967295;
+      const trace={kind,width,dist,dxFull,dyFull,min,max,frames:[],start:{x:x0,y:y0},target:{x:x1,y:y1}};
+      if(ray&&dist<min){trace.empty=true;return trace;}
+      const sx=ray&&dist>0?Math.trunc(x0+dxFull/dist*min):x0;
+      const sy=ray&&dist>0?Math.trunc(y0+dyFull/dist*min):y0;
+      const dx=x1-sx,dy=y1-sy,majorX=Math.abs(dx)>=Math.abs(dy);
+      const dominant=Math.max(Math.abs(dx),Math.abs(dy)),minor=Math.min(Math.abs(dx),Math.abs(dy));
+      const dirX=ray?(dx>0?1:-1):(dx>=0?1:-1),dirY=ray?(dy>0?1:-1):(dy>=0?1:-1);
+      const scale=ray?(dist===0?1:Math.min(1,max/dist)):1;
+      const end=ray?Math.min(Math.trunc(scale*dominant),dominant):dominant;
+      const offsetA=majorX?dirX:dirY*width,offsetB=majorX?dirY*width:dirX;
+      Object.assign(trace,{effective:{x:sx,y:sy},major:majorX?'X':'Y',dominant,minor,scale,end,offsetA,offsetB});
+      let x=sx,y=sy,error=Math.trunc(dominant/2),offset=y*width+x;
+      for(let i=0;i<=end;i++) {
+        const sum=error+minor,cross=sum>=dominant,nextError=cross?sum-dominant:sum;
+        const nx=x+(majorX?dirX:(cross?dirX:0)),ny=y+(!majorX?dirY:(cross?dirY:0));
+        trace.frames.push({i,x,y,offset,error,sum,cross,nextError,nextX:nx,nextY:ny,final:i===end});
+        if(i===end)break;
+        if(ray){offset+=offsetA;if(cross)offset+=offsetB;x=offset%width;y=Math.floor(offset/width);}
+        else{x=nx;y=ny;offset=y*width+x;}
+        error=nextError;
+      }
+      return trace;
+    }
+    function createGridLineLessons() {
+      const style=document.createElement('style');
+      style.textContent=`
+        .grid-line-lesson{font-size:13px}.grid-line-lesson h4{margin:15px 0 7px}.grid-line-lesson p{margin:8px 0}
+        .grid-line-lesson .gl-flow{display:flex;flex-wrap:wrap;align-items:center;gap:7px;background:#eef5fa;padding:10px;border-radius:5px}
+        .grid-line-lesson .gl-flow span{padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:white}
+        .grid-line-lesson .gl-layout{display:grid;grid-template-columns:minmax(0,500px) minmax(0,300px);gap:12px;justify-content:center;align-items:start}
+        .grid-line-lesson .gl-box{padding:10px;background:#f6f9fc;border:1px solid var(--line);border-radius:6px;min-width:0}
+        .grid-line-lesson canvas{width:100%;display:block;aspect-ratio:5/4;cursor:crosshair;touch-action:manipulation}
+        .grid-line-lesson .gl-controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;margin:9px 0}
+        .grid-line-lesson label{display:inline-flex;align-items:center;gap:4px}.grid-line-lesson input[type=number]{width:60px}
+        .grid-line-lesson button,.grid-line-lesson select,.grid-line-lesson input[type=number]{font:inherit;border:1px solid #bacddb;border-radius:4px;background:white;padding:4px 7px;color:var(--ink);max-width:100%}
+        .grid-line-lesson button:hover{background:#e7f3f2}.grid-line-lesson button:disabled{opacity:.45;cursor:default}
+        .grid-line-lesson output{display:block;line-height:1.85}.grid-line-lesson .gl-metrics{padding:8px 10px;background:#eef5fa;border-radius:4px;overflow-wrap:anywhere}
+        .grid-line-lesson .gl-note{border-left:3px solid #d69b26;background:#fff9e9;padding:8px 10px}
+        .grid-line-lesson .gl-legend{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:12px}.grid-line-lesson .gl-legend i{display:inline-block;width:11px;height:11px;border:1px solid #9aaaba;vertical-align:middle;margin-right:4px}
+        .grid-line-lesson .gl-scroll{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:4px}.grid-line-lesson .gl-scroll th{position:sticky;top:0;z-index:1}
+        .grid-line-lesson .gl-current{background:#fff0d5}.grid-line-lesson .gl-pending{color:#81909c}
+        .grid-line-lesson .source-code-frame{max-height:330px;border-radius:5px}.grid-line-lesson .source-code-frame pre{white-space:pre;overflow-wrap:normal}
+        .grid-line-lesson .gl-scroll th:first-child{width:11%}.grid-line-lesson .gl-scroll th:last-child{width:28%}
+        .grid-line-lesson .gl-progress{width:120px;accent-color:#087d83}
+        @media(max-width:1100px){.grid-line-lesson .gl-layout{grid-template-columns:minmax(0,500px)}}`;
+      document.head.append(style);
+      const descriptions={
+        line:`<h4>① 原理：主轴每次走一格，误差决定是否同时走副轴</h4>
+          <div class="gl-flow"><span>Δx = |x₁ − x₀|<br>Δy = |y₁ − y₀|</span><b>→</b><span>主轴长度 D = max(Δx,Δy)<br>副轴长度 d = min(Δx,Δy)</span><b>→</b><span>num 初值 = floor(D / 2)<br>每步 num += d</span><b>→</b><span>num ≥ D：副轴走一格，num -= D<br>主轴始终走一格</span></div>
+          <p>主轴是变化较多的方向；Δx = Δy 时选 X。方向由端点大小决定，可正向也可反向。误差累加代替每步浮点求交，让离散格子贴近直线。判断使用 <code>≥</code>，所以恰好相等时也会走副轴。</p>
+          <h4>② 代码实现：一个保存当前位置的迭代器</h4>
+          <table class="concept-table" aria-label="LineIterator 实现要点"><thead><tr><th scope="col">成员 / 接口</th><th scope="col">源码做法</th></tr></thead><tbody>
+            <tr><td><code>den_ / num_ / numadd_</code></td><td>分别保存 D、误差、d。<code>xinc1_/yinc1_</code> 是条件副轴步进；<code>xinc2_/yinc2_</code> 是固定主轴步进。</td></tr>
+            <tr><td><code>isValid()</code></td><td><code>curpixel_ ≤ numpixels_</code>；两端都访问，共 D+1 格。</td></tr>
+            <tr><td><code>getX() / getY()</code></td><td>读取当前位置；<code>advance()</code> 更新误差、坐标并递增 curpixel_。调用者可在循环中自行停止。</td></tr>
+          </tbody></table>
+          <p>只生成整数坐标，不读取地图、不判断障碍或边界。访问数组时，由调用者验证坐标并计算 <code>index = y × width + x</code>，可参考 <a href="#nav2_util" data-nav2-util-tab="occupancy">OccupancyGrid</a>。这是普通 Bresenham 采样，不保证覆盖直线触及的每一个格子。</p>`,
+        ray:`<h4>① 原理：先确定起点与步数，再对每格执行回调</h4>
+          <div class="gl-flow"><span><code>raytraceLine()</code><br>处理 min / max_length</span><b>→</b><span><code>offset = y × step_x + x</code><br>确定主轴和步进方向</span><b>→</b><span><code>bresenham2D()</code><br>误差累加 + <code>at(offset)</code></span></div>
+          <p><code>step_x</code> 是地图每行的格数（本例 20）。沿 X 前进，offset 加 ±1；沿 Y 前进，加 ±20。X 为主轴时，<code>offset_a = sign(dx)</code>、<code>offset_b = sign(dy) × step_x</code>；Y 为主轴则交换两者。</p>
+          <h4>② 代码实现：回调访问的是一维数组索引</h4>
+          <table class="concept-table" aria-label="raytraceLine 实现要点"><thead><tr><th scope="col">阶段</th><th scope="col">源码做法</th></tr></thead><tbody>
+            <tr><td>调整起点</td><td><code>dist = hypot(dx_full, dy_full)</code>。若 dist &lt; min_length，直接返回；否则沿原线前进 min_length，再将 X/Y 分别转为整数。</td></tr>
+            <tr><td>限制主轴步数</td><td><code>scale = min(1, max_length / dist)</code>；用移动起点后的主轴长度 D 计算 <code>end = floor(scale × D)</code>。同点时 scale=1。</td></tr>
+            <tr><td>循环与收尾</td><td>先 <code>at(offset)</code>，再走主轴、累加误差；误差 ≥ D 时走副轴并减去 D。循环 end 次，最后再调用一次 <code>at(offset)</code>，共 end+1 格。</td></tr>
+          </tbody></table>
+          <p class="gl-note">min/max 的单位是<strong>栅格距离</strong>。此版本的 scale 使用<strong>原线段长度 dist</strong>，D 却来自<strong>移动起点后的线段</strong>，所以不能简单理解为“只访问原起点距离 [min,max] 内的格子”。最终结果还受取整影响；<code>max_length=0</code> 仍会访问调整后的起点一次（若未被 min 提前排除）。</p>
+          <p>回调可以记录索引、标记格子或修改代价。函数同步运行，回调返回值不用于提前停止；也不检查地图边界或障碍。调用前应保证端点、行宽及地图有效。本仿真用 <code>visited[offset] = true</code> 演示回调。</p>`
+      };
+      for(const kind of ['line','ray']) {
+        const ray=kind==='ray',name=ray?'raytrace_line_2d':'line_iterator',prefix=ray?'rt':'li';
+        const card=document.querySelector(`[data-interface="${name}"]`);if(!card)continue;
+        card.querySelector('.interface-fields dd').textContent=ray?'提供 raytraceLine() 与 bresenham2D()：沿线计算一维栅格索引，并在每个格子执行调用者提供的回调，支持起点距离与长度限制。':'LineIterator 将 Bresenham 封装为逐步推进的迭代器，调用者读取当前整数坐标，再决定何时 advance() 或停止。';
+        const host=document.createElement('div');host.id=prefix+'-lesson';host.className='grid-line-lesson';
+        const input=(label,id,max,value)=>`<label>${label}<input id="${prefix}-${id}" type="number" min="0" max="${max}" step="1" value="${value}"></label>`;
+        host.innerHTML=descriptions[kind]+`
+          <details><summary>简化 C++ 用法 · 遍历后标记数组</summary><div class="source-code-frame"><pre><code id="${prefix}-example"></code></pre></div></details>
+          <details><summary>核心实现 · 当前提交源码摘录</summary><div class="source-code-frame"><pre><code id="${prefix}-source"></code></pre></div></details>
+          <h4>③ 逐步仿真 · ${ray?'观察 at(offset) 与长度限制':'观察 num_ 与 advance()'}</h4>
+          <p>20×16 栅格，示意线连接格子中心。A 为原起点，B 为目标；点击画布设置端点，或使用数字输入。箭头表示 +X / +Y。${ray?'A′ 表示 min_length 调整后的起点。':'起终点重合时只有一个有效格子。'}</p>
+          <div class="gl-controls"><label>场景 <select id="${prefix}-preset"><option value="shallow">缓斜线 · X 主轴</option><option value="steep">陡斜线 · Y 主轴</option><option value="reverse">反向行进</option><option value="horizontal">水平线</option><option value="vertical">垂直线</option><option value="diagonal">45° 斜线</option><option value="tie">误差恰好等于 D</option><option value="point">起终点重合</option>${ray?'<option value="limited">min / max 同时限制</option><option value="zero">max_length = 0</option><option value="empty">min 超过线段长度</option>':''}<option value="custom" disabled>自定义端点 / 参数</option></select></label><button id="${prefix}-swap" type="button">交换 A / B</button></div>
+          <div class="gl-controls">${input('x₀','x0',19,2)}${input('y₀','y0',15,3)}${input('x₁','x1',19,16)}${input('y₁','y1',15,10)}<label>点击设置 <select id="${prefix}-pick"><option value="start">起点 A</option><option value="end" selected>终点 B</option></select></label></div>
+          ${ray?`<div class="gl-controls">${input('min_length','min',100,0)}${input('max_length','max',100,20)}<label><input id="${prefix}-unlimited" type="checkbox" checked>最大长度不限（源码默认）</label></div>`:''}
+          <div class="gl-controls"><button id="${prefix}-prev" type="button">上一步</button><button id="${prefix}-next" type="button">下一步</button><button id="${prefix}-play" type="button" aria-pressed="false">播放</button><button id="${prefix}-reset" type="button">重置进度</button><label>速度 <select id="${prefix}-speed"><option value="1100">慢速</option><option value="550" selected>正常</option><option value="200">快速</option></select></label><label>进度 <input id="${prefix}-progress" class="gl-progress" type="range" min="0" max="1" value="0"></label><output id="${prefix}-count"></output></div>
+          <div class="gl-layout"><div class="gl-box"><canvas id="${prefix}-canvas" aria-label="${ray?'射线回调':'直线迭代'}逐步演示，可点击设置端点；亦可使用上方输入框"></canvas>
+            <div class="gl-legend"><span><i style="background:#eaf0f5"></i>将访问</span><span><i style="background:#73c6ba"></i>已访问</span><span><i style="background:#ffce73"></i>当前格</span><span style="color:#317ab1">虚线：原始直线 A→B</span></div>
+          </div><div class="gl-box"><div id="${prefix}-metrics" class="gl-metrics"></div><h4>本次访问</h4><output id="${prefix}-state" aria-live="polite"></output><h4>${ray?'回调后的步进':'下一次 advance()'}</h4><output id="${prefix}-transition"></output></div></div>
+          <details><summary>逐格访问记录 · 坐标、数组索引与误差</summary><div class="gl-scroll"><table class="concept-table" aria-label="${ray?'射线':'直线'}遍历记录"><thead><tr><th scope="col">序号</th><th scope="col">(x,y)</th><th scope="col">offset</th><th scope="col">访问时误差</th></tr></thead><tbody id="${prefix}-rows"></tbody></table></div></details>`;
+        card.querySelector('.concept-source').before(host);
+        const get=id=>byId(prefix+'-'+id),headerPath='nav2_util/include/nav2_util/'+name+'.hpp',source=embeddedSources[headerPath];
+        const excerpt=ray?source.slice(source.indexOf('template<class ActionType>'),source.lastIndexOf('}  // namespace')):source.slice(source.indexOf('  bool isValid()'),source.indexOf('  /**\n   * @brief Get current X'));
+        get('source').innerHTML=renderSource(excerpt.trim(),name+'.hpp');
+        const example=ray?"#include <array>\n#include \"nav2_util/raytrace_line_2d.hpp\"\n\nint main()\n{\n  constexpr unsigned width = 20, height = 16;\n  std::array<bool, width * height> visited{};\n  // 端点均在地图内；step_x 是每行的格数。\n  nav2_util::raytraceLine(\n    [&](unsigned int offset) { visited[offset] = true; },\n    2, 3, 16, 10, width,  // A(x,y), B(x,y), step_x\n    8, 4);               // max_length, min_length（注意顺序）\n  return 0;\n}":"#include <array>\n#include \"nav2_util/line_iterator.hpp\"\n\nint main()\n{\n  constexpr unsigned width = 20, height = 16;\n  std::array<bool, width * height> visited{};\n  nav2_util::LineIterator line(2, 3, 16, 10);\n  for (; line.isValid(); line.advance()) {\n    // 本例端点有效；一般场景需自行检查坐标边界。\n    const auto index = line.getY() * width + line.getX();\n    visited[index] = true;\n  }\n  return 0;\n}";
+        get('example').innerHTML=renderSource(example,'example.cpp');
+        let trace=null,count=0,timer=null,layout=null;
+        function pause(){if(timer!==null)clearTimeout(timer);timer=null;get('play').textContent='播放';get('play').setAttribute('aria-pressed','false');}
+        function config(){return {x0:get('x0').valueAsNumber,y0:get('y0').valueAsNumber,x1:get('x1').valueAsNumber,y1:get('y1').valueAsNumber,width:20,min:ray?get('min').valueAsNumber:0,max:ray?(get('unlimited').checked?4294967295:get('max').valueAsNumber):4294967295};}
+        function rebuild(custom=false) {
+          pause();if(ray)get('max').disabled=get('unlimited').checked;
+          for(const input of host.querySelectorAll('input[type=number]:not(:disabled)')){if(!input.checkValidity()||!Number.isInteger(input.valueAsNumber)){get('state').textContent='请输入范围内的整数端点或长度。';input.reportValidity();return;}}
+          if(custom)get('preset').value='custom';trace=buildGridLineTrace(kind,config());count=0;
+          get('rows').innerHTML=trace.frames.map(f=>`<tr data-step="${f.i+1}"><td>${f.i}</td><td>(${f.x}, ${f.y})</td><td>${f.offset}</td><td>${f.error}</td></tr>`).join('');
+          get('progress').max=trace.frames.length;render();
+        }
+        function render() {
+          if(!trace)return;const total=trace.frames.length,f=trace.frames[count-1];get('progress').value=count;get('count').textContent=`已访问 ${count} / ${total} 格`;
+          get('prev').disabled=count===0;get('next').disabled=count===total;get('play').disabled=total===0;get('progress').disabled=total===0;
+          if(trace.empty){get('metrics').textContent=`dist=${trace.dist.toFixed(3)} < min_length=${trace.min}`;get('state').textContent='raytraceLine() 直接返回，没有执行 at(offset)。';get('transition').textContent='降低 min_length 后重新观察。';}
+          else {
+            const base=`主轴：<b>${trace.major}</b> · D=${trace.dominant} · d=${trace.minor}<br>${ray?'error_b':'num_'} 初值：floor(${trace.dominant}/2) = ${Math.floor(trace.dominant/2)}`;
+            get('metrics').innerHTML=base+(ray?`<br>A′=(${trace.effective.x},${trace.effective.y}) · dist=${trace.dist.toFixed(3)}<br>scale=${trace.scale.toFixed(3)} · end=${trace.end}<br>offset_a=${trace.offsetA} · offset_b=${trace.offsetB}`:`<br>有效 curpixel_：0～${trace.dominant}`);
+            if(!f){get('state').textContent=ray?'准备就绪。下一步执行第 0 次 at(offset)。':'准备就绪。下一步读取起点，curpixel_=0。';get('transition').textContent='点击“下一步”或“播放”，观察误差是否触发副轴步进。';}
+            else {
+              get('state').innerHTML=`<b>第 ${f.i} 格：(${f.x}, ${f.y})</b><br>offset = ${f.y} × 20 + ${f.x} = <b>${f.offset}</b><br>${ray?`at(${f.offset}) → visited[${f.offset}]=true`:`getX()=${f.x} · getY()=${f.y}<br>curpixel_=${f.i} ≤ ${trace.dominant} → isValid()=true`}<br>访问时 ${ray?'error_b':'num_'} = <b>${f.error}</b>`;
+              get('transition').innerHTML=f.final?(ray?'这是循环结束后的最后一次 <code>at(offset)</code>，随后返回；不再更新误差。':`这是最后一个有效点。下一次 advance() 后 curpixel_=${trace.dominant+1}，isValid()=false；不再读取坐标。`):`${f.error} + d(${trace.minor}) = <b>${f.sum}</b><br>${f.sum} ${f.cross?'≥':'<'} D(${trace.dominant}) → <b>${f.cross?'同时走副轴':'只走主轴'}</b><br>新误差：${f.cross?`${f.sum} − ${trace.dominant} = `:''}${f.nextError}<br>下一格：(${f.nextX}, ${f.nextY})${ray?`<br>offset：${f.offset} + (${trace.offsetA})${f.cross?` + (${trace.offsetB})`:''} = ${f.nextY*20+f.nextX}`:''}`;
+            }
+          }
+          get('rows').querySelectorAll('tr').forEach((row,i)=>{row.className=i===count-1?'gl-current':i>=count?'gl-pending':'';});draw();
+        }
+        function draw() {
+          const canvas=get('canvas'),rect=canvas.getBoundingClientRect();if(!rect.width||!trace)return;
+          const width=rect.width,height=width*.8,dpr=window.devicePixelRatio||1,size=Math.min((width-54)/20,(height-48)/16),left=(width-size*20+24)/2,top=12;
+          layout={left,top,size};canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+          const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);ctx.fillStyle='white';ctx.fillRect(left,top,20*size,16*size);
+          const cx=x=>left+(x+.5)*size,cy=y=>top+(15.5-y)*size;
+          trace.frames.forEach((f,i)=>{ctx.fillStyle=i===count-1?'#ffce73':i<count?'#73c6ba':'#eaf0f5';ctx.fillRect(left+f.x*size,top+(15-f.y)*size,size,size);});
+          ctx.strokeStyle='#c9d6e2';ctx.lineWidth=.6;ctx.beginPath();for(let x=0;x<=20;x++){ctx.moveTo(left+x*size,top);ctx.lineTo(left+x*size,top+16*size);}for(let y=0;y<=16;y++){ctx.moveTo(left,top+y*size);ctx.lineTo(left+20*size,top+y*size);}ctx.stroke();
+          ctx.strokeStyle='#317ab1';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(cx(trace.start.x),cy(trace.start.y));ctx.lineTo(cx(trace.target.x),cy(trace.target.y));ctx.stroke();ctx.setLineDash([]);
+          ctx.font=`600 ${Math.min(12,size*.6)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#183b45';
+          if(size>=14)trace.frames.slice(0,count).forEach(f=>ctx.fillText(String(f.i),cx(f.x),cy(f.y)));
+          function mark(point,label,color,below=false){const x=cx(point.x),y=cy(point.y);ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.strokeRect(x-size*.43,y-size*.43,size*.86,size*.86);ctx.font='bold 12px sans-serif';ctx.textAlign='left';ctx.fillStyle=color;const tx=Math.min(width-48,Math.max(2,x+size*.4)),ty=Math.max(10,Math.min(height-30,y+(below?size*.8:-size*.8)));ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeText(label,tx,ty);ctx.fillText(label,tx,ty);}
+          const same=trace.start.x===trace.target.x&&trace.start.y===trace.target.y;
+          mark(trace.start,same?'A=B':'A','#087d83',true);if(!same)mark(trace.target,'B','#b34e84');
+          if(ray&&!trace.empty&&(trace.effective.x!==trace.start.x||trace.effective.y!==trace.start.y))mark(trace.effective,'A′','#ad6600',true);
+          const current=trace.frames[count-1];if(current){ctx.strokeStyle='#d48400';ctx.lineWidth=2;ctx.strokeRect(left+current.x*size+1,top+(15-current.y)*size+1,size-2,size-2);}
+          ctx.fillStyle='#30455e';ctx.font='11px sans-serif';ctx.textBaseline='alphabetic';ctx.textAlign='center';for(const x of [0,5,10,15,19])ctx.fillText(String(x),cx(x),top+16*size+15);
+          ctx.textAlign='right';for(const y of [0,5,10,15])ctx.fillText(String(y),left-6,cy(y)+4);
+          ctx.font='bold 13px sans-serif';ctx.textAlign='left';ctx.fillText('+X →',left+20*size-40,top+16*size+31);ctx.save();ctx.translate(11,top+8*size);ctx.rotate(-Math.PI/2);ctx.fillText('+Y →',0,0);ctx.restore();
+        }
+        function step(){if(!trace||count>=trace.frames.length){pause();return;}count++;render();if(count===trace.frames.length)pause();}
+        function tick(){timer=null;if(!card.open||card.closest('[role="tabpanel"]').hidden||document.hidden){pause();return;}step();if(count<trace.frames.length)timer=setTimeout(tick,Number(get('speed').value));}
+        get('next').addEventListener('click',()=>{pause();step();});get('prev').addEventListener('click',()=>{pause();count=Math.max(0,count-1);render();});
+        get('reset').addEventListener('click',()=>{pause();count=0;render();});get('progress').addEventListener('input',()=>{pause();count=get('progress').valueAsNumber;render();});
+        get('play').addEventListener('click',()=>{if(timer!==null){pause();return;}if(count===trace.frames.length)count=0;get('play').textContent='暂停';get('play').setAttribute('aria-pressed','true');render();timer=setTimeout(tick,Number(get('speed').value));});
+        host.querySelectorAll('input[type=number]').forEach(input=>input.addEventListener('change',()=>rebuild(true)));
+        if(ray)get('unlimited').addEventListener('change',()=>rebuild(true));
+        const presets={shallow:[2,3,16,10],steep:[3,2,8,14],reverse:[16,10,2,3],horizontal:[2,7,17,7],vertical:[9,2,9,13],diagonal:[3,2,14,13],tie:[2,3,10,7],point:[9,7,9,7],limited:[2,3,16,10],zero:[2,3,16,10],empty:[2,3,6,5]};
+        get('preset').addEventListener('change',()=>{const name=get('preset').value,values=presets[name];if(!values)return;['x0','y0','x1','y1'].forEach((id,i)=>get(id).value=values[i]);if(ray){get('min').value=name==='limited'?4:name==='empty'?10:0;get('max').value=name==='zero'?0:name==='limited'?8:20;get('unlimited').checked=!['limited','zero'].includes(name);}rebuild();});
+        get('swap').addEventListener('click',()=>{for(const axis of ['x','y']){const a=get(axis+'0'),b=get(axis+'1'),v=a.value;a.value=b.value;b.value=v;}rebuild(true);});
+        get('canvas').addEventListener('click',event=>{if(!layout)return;const r=get('canvas').getBoundingClientRect(),x=Math.floor((event.clientX-r.left-layout.left)/layout.size),y=15-Math.floor((event.clientY-r.top-layout.top)/layout.size);if(x<0||x>=20||y<0||y>=16)return;const end=get('pick').value==='start'?'0':'1';get('x'+end).value=x;get('y'+end).value=y;rebuild(true);});
+        card.addEventListener('toggle',()=>{if(!card.open)pause();else draw();});new ResizeObserver(draw).observe(get('canvas'));
+        new MutationObserver(()=>{if(card.closest('[role="tabpanel"]').hidden)pause();}).observe(card.closest('[role="tabpanel"]'),{attributes:true,attributeFilter:['hidden']});
+        document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});rebuild();
+      }
+    }
+    createGridLineLessons();
     const packageTabSets = {
       nav2_util: {prefix: 'nav2-util', views: ['occupancy','topology','overview','parse','geometry','grid','robot','lifecycle','velocity'], selected: 'overview'},
       nav2_ros_common: {prefix: 'ros-common', views: ["basics","topology","module","topics","runtime","tf","validation","services","node"], selected: 'module'},
