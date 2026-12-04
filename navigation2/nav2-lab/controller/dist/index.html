@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>局部控制 · NAV LAB</title><link rel="stylesheet" href="../../vendor/katex/katex.min.css"><link rel="stylesheet" href="style.css"><script defer src="../../vendor/katex/katex.min.js"></script><script defer src="mpc.js"></script><script defer src="control.js"></script><script defer src="lessons.js"></script><script defer src="critics.js"></script><script defer src="critic-view.js"></script><script defer src="examples.js"></script><script defer src="sampling.js"></script><script defer src="mpc-content.js"></script><script defer src="mpc-reference.js"></script><script defer src="app.js"></script></head>
+<body><header><a href="../../index.html#/overview" target="_top">⌁ NAV LAB / 局部控制</a><a href="#lesson">控制逻辑与参数 ↓</a></header><main>
+<div class="intro"><h1>局部控制</h1><p>从局部路径与机器人状态，计算下一条速度指令。</p></div>
+<nav id="algorithms" aria-label="选择局部控制器"></nav>
+<p id="summary" class="summary"></p>
+<section class="workspace"><div class="controls" id="controls">
+<label>路径横向偏差 <input id="offset" type="range" min="-1" max="1" step=".05" value=".4"><output id="offsetValue"></output></label>
+<label>机器人初始朝向 <input id="yaw" type="range" min="-120" max="120" step="5" value="0"><output id="yawValue"></output></label>
+<label>期望线速度 <input id="speed" type="range" min=".1" max=".8" step=".05" value=".5"><output id="speedValue"></output></label>
+<label data-control="lookahead">前视 / 目标距离 <input id="lookahead" type="range" min=".5" max="2" step=".1" value="1.2"><output id="lookaheadValue"></output></label>
+<label data-control="weight">路径代价权重 <input id="weight" type="range" min="0" max="12" step=".5" value="5"><output id="weightValue"></output></label>
+<label data-control="temperature">MPPI 温度 <input id="temperature" type="range" min=".05" max="2" step=".05" value=".3"><output id="temperatureValue"></output></label>
+<label data-control="heading">目标朝向 <input id="heading" type="range" min="-90" max="90" step="5" value="30"><output id="headingValue"></output></label>
+<label data-control="horizon">MPC 预测步数 <input id="horizon" type="range" min="6" max="36" step="3" value="24"><output id="horizonValue"></output></label>
+<label data-control="mpcSmooth">控制变化权重 S <input id="mpcSmooth" type="range" min="0" max="1" step=".05" value=".1"><output id="mpcSmoothValue"></output></label>
+<label data-control="maxW">角速度上限 <input id="maxW" type="range" min=".2" max="1.8" step=".1" value="1.2"><output id="maxWValue"></output></label>
+<label class="check"><input id="obstacle" type="checkbox"> 在前方放置障碍</label>
+</div>
+<div class="visual"><div class="panel-head"><b>01 · 单个控制周期</b><span id="visualLabel"></span></div><canvas id="scene" width="960" height="570" role="img" aria-label="局部控制俯视图：参考路径、机器人、候选或预测轨迹和目标"></canvas><div class="legend"><span><i style="--c:#527cc6"></i>参考路径</span><span><i style="--c:#1e8064"></i>预测运动</span><span><i style="--c:#c55353"></i>碰撞候选</span><span id="candidateLegend">细线：候选</span></div></div>
+<aside><div class="panel-head"><b>02 · 计算输出</b></div><div id="metrics" class="metrics" aria-live="polite"></div><div class="step-buttons"><button id="previous" aria-label="上一阶段">←</button><button id="next">下一阶段 →</button></div><div id="step" class="step" aria-live="polite"></div><div id="details"></div></aside>
+</section>
+<section class="process"><h2>控制链路</h2><div id="flow" class="flow"></div></section>
+<section id="lesson"><h2 id="lessonTitle"></h2><p id="exampleContext" class="example-context"></p><div class="lesson-columns" aria-hidden="true"><span>控制步骤与符号</span><span>代入数值算一遍</span></div><div id="cards" class="lesson-rows"></div><h2>参数与作用</h2><div class="table-scroll"><table><thead><tr><th>参数</th><th>含义</th><th>对控制的影响</th></tr></thead><tbody id="params"></tbody></table></div><p id="source" class="source"></p><details><summary>演示范围</summary><p id="limits"></p><p>统一采用差速模型和半径 0.20 m 的圆形足迹；MPC 预测长度为 N×0.1 s，其余算法为 2.4 s。绿色线是当前周期的预测，不是闭环运行记录。</p></details></section>
+<section id="mpcReference" hidden></section>
+<section id="dwbCritics" hidden>
+<h2>DWB · 10 个 Critics</h2>
+<p>选择一个评价项查看源码逻辑。以下为独立图解，上方控制周期仍使用简化评分。</p>
+<nav id="criticTabs" aria-label="选择 DWB critic"></nav>
+<div class="critic-layout"><figure><div id="criticDiagram"></div><figcaption id="criticCaption"></figcaption></figure><article class="card"><h3 id="criticTitle"></h3><p id="criticWhat"></p><p id="criticLogic"></p><div id="criticFormula" class="math"></div><p id="criticNote"></p></article></div>
+<div class="table-scroll"><table><thead><tr><th>参数</th><th>本地默认值 / 来源</th><th>作用</th></tr></thead><tbody id="criticParams"></tbody></table></div><p id="criticSource" class="source"></p>
+</section>
+<section id="algorithmEvaluation" class="algorithm-evaluation"><h2 id="evaluationTitle">算法评价</h2><p class="evaluation-context">按算法结构与本地源码作定性判断；实际耗时取决于硬件、地图、参数和控制频率。</p><dl id="evaluationRows"></dl><p id="evaluationReference" class="source"></p></section>
+<footer>NAV LAB · 局部控制 <span>DWB · MPPI · MPC · RPP · Graceful · Rotation Shim</span></footer>
+</main></body></html>

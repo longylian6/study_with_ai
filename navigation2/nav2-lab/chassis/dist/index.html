@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f3f5f9">
+<title>底盘运动学 · 四种底盘的正解与逆解</title>
+<meta name="description" content="差速、阿克曼、麦克纳姆轮、四轮四转四种底盘：从刚体速度叉乘公式出发，完整推导逆运动学、正运动学与 Odom。">
+<link rel="stylesheet" href="../../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="style.css">
+<script defer src="../../vendor/katex/katex.min.js"></script>
+<script defer src="../../vendor/katex/auto-render.min.js"></script>
+<script defer src="kinematics.js"></script>
+<script defer src="models.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html#/chassis" target="_top"><span class="brandmark">⌁</span><span>NAV LAB <b>/ 底盘运动学</b></span></a>
+  <span class="edition">差速 · 阿克曼 · 麦轮 · 四轮四转 <i></i> 浏览器教学版</span>
+  <a class="toplink" href="../../index.html#/overview" target="_top">← 返回总览</a>
+</header>
+
+<main>
+<section class="intro">
+  <div>
+    <div class="eyebrow">四种底盘 · 正解与逆解</div>
+    <h1>先懂整车怎么动，<span>再算电机怎么转。</span></h1>
+    <p>所有底盘都用同一条公式来计算车轮处的速度分量：$\vec v_i = \vec v_O + \vec\omega \times \vec r_i$。分别由车轮约束推导正运动学、里程计与逆运动学。</p>
+  </div>
+</section>
+
+<nav id="modelTabs" class="direction-tabs" aria-label="选择底盘类型">
+  <button data-model="differential" aria-pressed="false"><small>A</small>差速 · 两轮差分</button>
+  <button data-model="ackermann" aria-pressed="false"><small>B</small>阿克曼 · 前轮转向</button>
+  <button data-model="mecanum" aria-pressed="false"><small>C</small>全向 · 麦克纳姆轮</button>
+  <button data-model="four_wheel_steer" class="active" aria-pressed="true"><small>D</small>全向 · 四轮四转</button>
+</nav>
+
+<p id="modelSummary" class="model-summary"></p>
+
+<nav id="dirTabs" class="direction-tabs" aria-label="选择方向">
+  <button data-dir="inverse" class="active" aria-pressed="true"><small>01</small>逆解 · twist → 电机</button>
+  <button data-dir="forward" aria-pressed="false"><small>02</small>正解 · 电机 → odom</button>
+</nav>
+
+<section class="workspace">
+  <div class="control-band">
+    <div id="ikControls" class="controls">
+      <div class="control-row" id="ikSliders"></div>
+      <div class="control-row presets" id="presets"></div>
+      <div class="control-row policy-row" id="policyRow" hidden>
+        <label>转向支路策略
+          <select id="policy">
+            <option value="continuous">ContinuousJoint · 连续关节（默认）</option>
+            <option value="fold">FoldedMinimalRotation · 折到 ±90°</option>
+            <option value="mechanical">MechanicalLimited · 机械限位 ±90°</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div id="fkControls" class="controls" hidden>
+      <div class="control-row fk-tools">
+        <button id="fkFromIk" class="primary">用逆解结果填入</button>
+        <button id="fkPerturb">扰动一个轮</button>
+        <button id="fkZero">全部置零</button>
+        <label class="check"><input id="fkQuantize" type="checkbox"> 编码器量化</label>
+      </div>
+      <div class="control-row" id="fkSliders"></div>
+    </div>
+  </div>
+
+  <div class="stage-panel">
+    <div class="panel-head">
+      <span class="section-index">01</span>
+      <b id="stageTitle">车身俯视图</b>
+      <span class="muted" id="stageNote">x 朝前 · y 朝左 · 屏幕上方为 +y</span>
+    </div>
+    <div class="canvas-wrap"><canvas id="stage" width="900" height="660" tabindex="0" aria-label="底盘俯视图：轮子的朝向与轮速矢量"></canvas>
+      <div class="canvas-badge"><span class="live-dot"></span><span id="stageStatus">逆解演示</span></div>
+    </div>
+
+    <div id="fkPlayback" class="playback" hidden>
+      <button id="fkPlay" class="primary">▶ 开始积分</button>
+      <button id="fkReset" class="icon-button" title="清零位姿">↺</button>
+      <span id="fkStatus" class="play-status">位姿 x 0.00 · y 0.00 · yaw 0.0° · t 0.0 s</span>
+    </div>
+  </div>
+
+  <div class="track-panel">
+    <div class="panel-head">
+      <span class="section-index">01</span>
+      <b id="trackTitle">预期轨迹</b>
+      <span class="muted" id="trackNote">按当前 twist 积分 3 s</span>
+    </div>
+    <div class="canvas-wrap track">
+      <div class="track-head"><b id="trackHead">预期轨迹</b><span id="trackSub">理想闭环，无噪声、无打滑</span></div>
+      <canvas id="track" width="900" height="620" aria-label="里程计积分出来的轨迹"></canvas>
+    </div>
+  </div>
+</section>
+
+<section class="calc-section">
+  <aside id="calc" class="calc-panel" aria-live="polite"></aside>
+</section>
+
+<!-- ============ 通用：坐标系 + 核心叉乘公式（四种底盘共用） ============ -->
+<section class="formulas">
+  <div class="panel-head"><span class="section-index">03</span><b>一、坐标系与几何参数</b><span class="muted">四种底盘共用同一套符号</span></div>
+  <div class="chains">
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">1</span><b>坐标系约定</b></div>
+      <ol class="chain-list">
+        <li><b>x 轴</b>：车体正前方；<b>y 轴</b>：车体左侧；<b>z 轴</b>：竖直向上。</li>
+        <li><b>正角速度</b>：从上往下看，逆时针旋转为正。</li>
+        <li>设底盘运动的参考点为 $O$，第 $i$ 个轮子相对 $O$ 的位置向量为 $\vec r_i = [x_i,\ y_i,\ 0]^{\top}$。</li>
+      </ol>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">2</span><b>几何参数</b></div>
+      <p id="geometryDescription" class="params-note"></p>
+      <div class="table-scroll"><table class="param-table">
+        <thead><tr><th>车轮</th><th>位置 x（m）</th><th>位置 y（m）</th><th>位置向量（m）</th></tr></thead>
+        <tbody id="geometryRows"></tbody>
+      </table></div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">3</span><b>核心刚体速度关系：叉乘</b></div>
+      <p class="params-note">底盘是一个刚体。其上任意一点 P 的速度，等于参考点 O 的平移速度，加上绕 O 转动带来的速度。</p>
+      <div class="math-block">$$\vec v_P = \vec v_O + \vec\omega \times \vec r_{OP},\qquad \vec v_O = \begin{bmatrix}v_x\\v_y\\0\end{bmatrix},\qquad \vec\omega = \begin{bmatrix}0\\0\\\omega_z\end{bmatrix},\qquad \vec r_i = \begin{bmatrix}x_i\\y_i\\0\end{bmatrix}$$</div>
+      <p class="params-note">按三维叉乘规则 $\vec a \times \vec b = [a_yb_z - a_zb_y,\ a_zb_x - a_xb_z,\ a_xb_y - a_yb_x]^{\top}$ 展开：</p>
+      <div class="math-block">$$\vec\omega \times \vec r_i = \begin{bmatrix}0\\0\\\omega_z\end{bmatrix} \times \begin{bmatrix}x_i\\y_i\\0\end{bmatrix} = \begin{bmatrix}-\omega_z y_i\\ \omega_z x_i\\ 0\end{bmatrix}$$</div>
+      <div class="math-block">$$\boxed{\begin{aligned} v_{ix} &amp;= v_x - \omega_z\, y_i\\ v_{iy} &amp;= v_y + \omega_z\, x_i \end{aligned}}$$</div>
+      <div class="doc-note"><b>注意：</b>这里的 $v_{ix}$、$v_{iy}$ 是<b>轮子安装位置这个点</b>的速度，还不是轮子的转速。另外 $-\omega_z y_i$ 的符号：y 朝左、$\omega_z$ 逆时针时，左侧轮子会被“往后带”。</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">4</span><b>一条公式贯穿三个场景</b></div>
+      <div class="table-scroll"><table class="param-table">
+        <thead><tr><th>场景</th><th>怎么用这条公式</th></tr></thead>
+        <tbody>
+          <tr><td>逆运动学</td><td>已知底盘速度 $(v_x, v_y, \omega_z)$，算出各轮安装位置的速度，再决定舵角与轮速</td></tr>
+          <tr><td>正运动学</td><td>已知各轮实测的滚动速度与朝向，反解出底盘的 $(v_x, v_y, \omega_z)$</td></tr>
+          <tr><td>Odom</td><td>把“速度”换成一个采样周期内的“位移”，同样的矩阵结构解出 $(\Delta x_b, \Delta y_b, \Delta\theta)$</td></tr>
+        </tbody>
+      </table></div>
+      <p class="params-note">建议的理解顺序：<b>先理解机器人整体怎么运动 → 再计算每个轮子所在位置的运动 → 最后才计算电机和舵机应该怎么动作。</b></p>
+    </div>
+  </div>
+</section>
+
+<section class="formulas"><div class="panel-head"><b>里程计位姿更新</b></div><p class="params-note">先从编码器角度增量得到轮子位移，再用当前底盘的正解矩阵求机体位移 $\Delta\boldsymbol\xi_b$：</p>
+<div class="math-block">$$\Delta\boldsymbol\xi_b=A^+\mathbf d,\qquad \begin{bmatrix}x_{k+1}\\y_{k+1}\end{bmatrix}=\begin{bmatrix}x_k\\y_k\end{bmatrix}+R(\theta_k)\begin{bmatrix}\Delta x_b\\\Delta y_b\end{bmatrix},\quad \theta_{k+1}=\theta_k+\Delta\theta$$</div>
+<p class="params-note">差分与阿克曼解出 $(\Delta x_b,\Delta\theta)$，补入 $\Delta y_b=0$；麦轮解出三维位移。此处采用小步长一阶积分。</p></section>
+
+<!-- ============ A. 差速 ============ -->
+<section class="chains" data-model="differential">
+  <div class="panel-head"><span class="section-index">04</span><b>差速底盘：正解 / Odom / 逆解</b><span class="muted">2 自由度 · 非完整约束 · $v_y \equiv 0$</span></div>
+  <div class="chains">
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">1</span><b>结构与约束</b></div>
+      <ol class="chain-list">
+        <li>两个同轴驱动轮位于 $(0,\ \pm b)$，前后各一个万向轮（只起支撑作用，不参与运动学）。</li>
+        <li>轮子只能沿自身滚动方向走，横向被<b>非完整约束</b>锁死：$v_y \equiv 0$。</li>
+        <li>所以整机只有 2 个自由度 $(v_x,\ \omega_z)$；想横移只能靠“走圆弧”绕过去。</li>
+      </ol>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">2</span><b>从电机反馈定义变量</b></div>
+      <p class="params-note">读取两个驱动轮的角度 $\phi_L$、$\phi_R$ 与角速度 $\dot\phi_L$、$\dot\phi_R$，换算成轮缘线速度：</p>
+      <div class="math-block">$$s_L = r\dot\phi_L,\qquad s_R = r\dot\phi_R$$</div>
+      <div class="doc-note"><b>注意：</b>差速底盘没有转向电机，舵角恒为 0，所以正解只需要驱动反馈。位置用 $\phi$ 的增量，速度用 $\dot\phi$，两者分开算。</div>
+    </div>
+
+<div class="chain-card"><div class="chain-head"><span class="section-index">2.1</span><b>由轮心速度得到两轮约束</b></div><p class="params-note">左轮在 $(0,b)$，右轮在 $(0,-b)$。将位置代入刚体速度关系：</p>
+<div class="math-block">$$\vec v_L = \begin{bmatrix}v_x-\omega_z b\\v_y\end{bmatrix},\qquad \vec v_R = \begin{bmatrix}v_x+\omega_z b\\v_y\end{bmatrix}$$</div>
+<p class="params-note">两轮朝向均沿 x 轴。无侧滑时 $v_y=0$，x 分量分别等于实测轮速 $s_L,s_R$。</p></div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">3</span><b>正运动学：2 条方程、2 个未知</b></div>
+      <p class="params-note">驱动轮在 $x = 0$ 的轴上，代入核心公式时 $\omega_z x_i = 0$，于是每个轮子给出一条约束：</p>
+      <div class="math-block">$$v_x - \omega_z\, b = s_L,\qquad v_x + \omega_z\, b = s_R$$</div>
+      <div class="math-block">$$\underbrace{\begin{bmatrix}1 &amp; -b\\ 1 &amp; +b\end{bmatrix}}_{A}\begin{bmatrix}v_x\\ \omega_z\end{bmatrix} = \begin{bmatrix}s_L\\ s_R\end{bmatrix}\ \Longrightarrow\ \begin{aligned} v_x &amp;= \frac{s_L + s_R}{2}\\ \omega_z &amp;= \frac{s_R - s_L}{2b} \end{aligned}$$</div>
+      <p class="params-note">2 条方程 2 个未知，<b>恰好定解</b>：矩阵解与上面的闭式解完全等价，闭式解只是把 2×2 求逆提前算好了。</p>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">4</span><b>Odom：由编码器位置增量积分</b></div>
+      <ol class="chain-list">
+        <li>滚动距离：$\Delta s_i = r\,\Delta\phi_i$（编码器在减速器输入侧时再除以减速比）。</li>
+        <li>把核心公式里的速度换成位移，矩阵结构不变：</li>
+      </ol>
+      <div class="math-block">$$\begin{bmatrix}\Delta x_b\\ \Delta\theta\end{bmatrix} = \begin{bmatrix}1 &amp; -b\\ 1 &amp; +b\end{bmatrix}^{-1}\begin{bmatrix}\Delta s_L\\ \Delta s_R\end{bmatrix}$$</div>
+      <ol class="chain-list">
+        <li>再把机体位移按当前 yaw 旋到 odom 世界系：</li>
+      </ol>
+      <div class="math-block">$$\begin{bmatrix}\Delta x_{odom}\\ \Delta y_{odom}\end{bmatrix} = \begin{bmatrix}\cos\theta_k &amp; -\sin\theta_k\\ \sin\theta_k &amp; \cos\theta_k\end{bmatrix}\begin{bmatrix}\Delta x_b\\ 0\end{bmatrix},\qquad \theta_{k+1} = \theta_k + \Delta\theta$$</div>
+      <div class="doc-warn"><b>精度提醒：</b>两轮直径不一致、单边打滑、编码器分辨率不足、dt 抖动都会直接进入 $\omega_z$，这是差分底盘 odom 最主要的误差源。可用 UMBmark 之类的标定把 $b$ 与两轮半径标定出来。</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">5</span><b>逆运动学：由底盘速度求两轮目标</b></div>
+      <div class="math-block">$$v_L = v_x - \omega_z\, b,\qquad v_R = v_x + \omega_z\, b,\qquad \dot\phi_{L,R} = \frac{v_{L,R}}{r}$$</div>
+      <p class="params-note">差速与转弯半径互为反关系：$R = \dfrac{v_x}{\omega_z} = \dfrac{b\,(s_R + s_L)}{s_R - s_L}$；$s_R - s_L \to 0$ 时半径趋于无穷（直行）。</p>
+    </div>
+
+<div class="chain-card"><div class="chain-head"><span class="section-index">特例</span><b>逆解结果对照</b></div><div class="table-scroll"><table class="param-table"><thead><tr><th>运动</th><th>左轮角速度</th><th>右轮角速度</th></tr></thead><tbody><tr><td>直行 $(v,0)$</td><td>$v/r$</td><td>$v/r$</td></tr><tr><td>自转 $(0,\omega)$</td><td>$-\omega b/r$</td><td>$+\omega b/r$</td></tr><tr><td>左弧线 $(v,\omega)$</td><td>$(v-\omega b)/r$</td><td>$(v+\omega b)/r$</td></tr></tbody></table></div></div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">6</span><b>工程实现检查项</b></div>
+      <ol class="chain-list">
+        <li>左右轮正方向、零位、单位是否一致（一个装反了车就会原地打转）。</li>
+        <li>轮半径 $r$ 与半轮距 $b$ 是否实测标定；两轮直径差异是否补偿。</li>
+        <li>编码器角度是否需要 unwrap；$\Delta t$ 是否稳定。</li>
+        <li>是否有单轮打滑：可用左右轮速度差与 IMU 角速度交叉校验。</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ B. 阿克曼 ============ -->
+<section class="chains" data-model="ackermann">
+  <div class="panel-head"><span class="section-index">04</span><b>阿克曼底盘：正解 / Odom / 逆解</b><span class="muted">2 自由度 · 非完整约束 · 参考点在后轴中心</span></div>
+  <div class="chains">
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">1</span><b>结构与约束</b></div>
+      <ol class="chain-list">
+        <li>前轮转向（转向梯形保证内外轮转角不同）+ 后轮驱动（带差速器）。</li>
+        <li>参考点取在<b>后轴中心</b>：这样后轮没有侧向滑移、速度方向与车头一致，单车模型才成立。此时后轮在 $(0,\ \pm b)$，前轮在 $(L,\ \pm b)$，$L$ 为轴距。</li>
+        <li>自由度仍是 2 个 $(v,\ \omega_z)$，$v_y \equiv 0$。</li>
+      </ol>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">2</span><b>从电机反馈定义变量</b></div>
+      <ul class="chain-list">
+        <li><b>驱动反馈：</b>两个后轮的角度 $\phi_{RL}$、$\phi_{RR}$ 与角速度，换算 $s_{RL} = r\dot\phi_{RL}$、$s_{RR} = r\dot\phi_{RR}$。</li>
+        <li><b>转向反馈：</b>前轮转角 $\delta$（左右轮角度由转向梯形决定，通常只测一个等效角）。</li>
+      </ul>
+      <div class="doc-note"><b>注意区分两个角度：</b>$\phi$ 是车轮绕自身轴线转过的角度，决定滚动距离；$\delta$ 是转向角，决定车轮朝向。正运动学同时需要这两类反馈。</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">3</span><b>单车模型与阿克曼几何</b></div>
+      <p class="params-note">前后轴距离为 $L$。低速下忽略侧滑时，整车以后轴中心为参考绕瞬心转动：</p>
+      <div class="math-block">$$\omega_z = \frac{v\tan\delta}{L},\qquad R = \frac{v}{\omega_z} = \frac{L}{\tan\delta}$$</div>
+      <p class="params-note">两前轮到瞬心的距离不同，所以转角必须不同——这就是转向梯形要保证的几何：</p>
+      <div class="math-block">$$\delta_L = \arctan\!\left(\frac{L}{R - b}\right),\qquad \delta_R = \arctan\!\left(\frac{L}{R + b}\right)$$</div>
+      <div class="doc-note"><b>为什么内外轮角不同：</b>若两前轮转角相同，四个轮子的瞬心就不在同一点，轮胎只能靠侧滑“凑”——表现为胎响、转向发沉、轨迹外扩。</div>
+    </div>
+
+<div class="chain-card"><div class="chain-head"><span class="section-index">3.1</span><b>从轮心速度到转向角</b></div><p class="params-note">以左前轮 $(L,b)$ 为例，其轮心速度为 $(v-\omega_z b,\,\omega_z L)$。纯滚动要求速度沿车轮朝向：</p>
+<div class="math-block">$$-(v-\omega_z b)\sin\delta_L+\omega_z L\cos\delta_L=0$$</div>
+<div class="math-block">$$\tan\delta_L=\frac{\omega_z L}{v-\omega_z b},\qquad \tan\delta_R=\frac{\omega_z L}{v+\omega_z b}$$</div>
+<p class="params-note">$\delta$ 表示前轴中点的等效单车转角；$\delta_L,\delta_R$ 才是左右前轮实际转角。</p></div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">4</span><b>正运动学：3 条方程、2 个未知</b></div>
+      <p class="params-note">两个后轮各给一条刚体约束，转向几何再给一条 $\omega_z L = v\tan\delta$，共 3 条、2 个未知 → 最小二乘：</p>
+      <div class="math-block">$$\underbrace{\begin{bmatrix}1 &amp; -b\\ 1 &amp; +b\\ \tan\delta &amp; -L\end{bmatrix}}_{A}\begin{bmatrix}v\\ \omega_z\end{bmatrix} = \begin{bmatrix}s_{RL}\\ s_{RR}\\ 0\end{bmatrix}$$</div>
+      <p class="params-note">两个独立估计可以互相校验：$\omega_{\text{差速}} = \dfrac{s_{RR} - s_{RL}}{2b}$，$\omega_{\text{转角}} = \dfrac{v\tan\delta}{L}$。两者不一致就说明有侧滑或舵角零位偏差——这正是“有没有打滑”的在线判据。</p>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">5</span><b>Odom</b></div>
+      <ol class="chain-list">
+        <li>后轮滚动距离 $\Delta s_i = r\,\Delta\phi_i$，用区间平均转角 $\bar\delta$ 参与位移最小二乘，得到 $(\Delta x_b,\ \Delta\theta)$。</li>
+        <li>再按当前 yaw 旋到 odom 世界系累加；航向可优先用 $\omega_{\text{转角}}$ 或融合 IMU。</li>
+      </ol>
+      <div class="math-block">$$A(\bar\delta)\begin{bmatrix}\Delta x_b\\\Delta\theta\end{bmatrix}=\begin{bmatrix}r\Delta\phi_{RL}\\r\Delta\phi_{RR}\\0\end{bmatrix},\qquad \Delta y_b=0$$</div>
+      <div class="doc-warn"><b>精度提醒：</b>低速时 $\tan\delta$ 对舵角误差极敏感；高速大转角时轮胎侧偏会让单车模型明显失真。转向梯形有加工误差时，实车必须标定“舵角零位 + 左右轮角关系”，否则直线跑偏。</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">6</span><b>逆运动学</b></div>
+      <div class="math-block">$$\delta = \arctan\!\left(\frac{\omega_z L}{v}\right),\qquad \delta_{L,R} = \arctan\!\left(\frac{L}{R \mp b}\right),\qquad s_{RL,RR} = v \mp \omega_z\, b$$</div>
+      <p class="params-note">前轮没有驱动，是被拖着走的自由滚动轮，其滚动速度就是轮心速度在轮子方向上的投影：如果算出来的前后不一致，说明存在侧滑。</p>
+      <div class="math-block">$$s_F = (v - \omega_z\, y_F)\cos\delta_F + (\omega_z L)\sin\delta_F$$</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">特例</span><b>逆解结果对照</b></div>
+      <div class="table-scroll"><table class="param-table">
+        <thead><tr><th>运动</th><th>前轮转角</th><th>后轮轮速</th></tr></thead>
+        <tbody>
+          <tr><td>直行：$v&gt;0,\ \omega_z=0$</td><td>$\delta_L=\delta_R=0$</td><td>$s_{RL}=s_{RR}=v$</td></tr>
+          <tr><td>左转：$v&gt;0,\ R&gt;b$</td><td>$\delta_L&gt;\delta_R&gt;0$</td><td>$s_{RL}&lt;s_{RR}$</td></tr>
+          <tr><td>停车：$v=0$</td><td>保持当前转角</td><td>两轮为 0，不能原地自转</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">7</span><b>工程实现检查项</b></div>
+      <ol class="chain-list">
+        <li>舵角零位与正方向是否标定；左右轮角关系是否符合转向梯形设计。</li>
+        <li>$\delta$ 接近 $\pm 90^{\circ}$ 时 $\tan\delta$ 发散，应限制最小转弯半径。</li>
+        <li>$v \approx 0$ 时不要更新舵角（$\arctan(\omega L / v)$ 无意义），保持当前角度。</li>
+        <li>轴距 $L$、半轮距 $b$、有效半径 $r$ 是否实测。</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ C. 麦克纳姆轮 ============ -->
+<section class="chains" data-model="mecanum">
+  <div class="panel-head"><span class="section-index">04</span><b>麦克纳姆轮：正解 / Odom / 逆解</b><span class="muted">3 自由度 · 完整约束 · 辊子 45°</span></div>
+  <div class="chains">
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">1</span><b>结构与辊子</b></div>
+      <ol class="chain-list">
+        <li>四个轮子固定不转向，轮缘上装一圈与轮面成 45° 的自由辊子，X 型交叉布置（FL、RR 同向；FR、RL 同向）。</li>
+        <li>辊子让接触点“侧向可以滑”，于是横向运动被借了出来：$v_y \neq 0$，整车是<b>完整约束</b>。</li>
+        <li>3 个自由度互不干涉：可以边前进边横移边自转。</li>
+      </ol>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">2</span><b>从电机反馈定义变量</b></div>
+      <p class="params-note">每个轮子只有驱动反馈 $\phi_i$、$\dot\phi_i$。轮缘线速度为：</p>
+      <div class="math-block">$$s_i = r\dot\phi_i$$</div>
+      <p class="params-note">垂直于辊子轴的有效约束方向记为 $\hat n_i = (\cos\beta_i,\ \sin\beta_i)$，$\beta_i = \pm 45^{\circ}$。沿此方向的观测值为 $q_i = s_i\cos45^{\circ}$。上方交互面板的轮速反馈采用 $q_i$。</p>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">3</span><b>把轮心速度投影到有效滚动方向</b></div>
+      <p class="params-note">先用核心公式算四个轮心速度 $\vec v_i$，再投影到 $\hat n_i$（这一步是麦轮唯一多出来的东西）：</p>
+      <div class="math-block">$$q_i = s_i\cos45^{\circ} = \hat n_i \cdot \vec v_i = \cos\beta_i\, v_{ix} + \sin\beta_i\, v_{iy}$$</div>
+      <div class="doc-note"><b>有效半径：</b>投影约束写成 $q_i = r\dot\phi_i\cos45^{\circ}$，因此 $\dot\phi_i = q_i/(r\cos45^{\circ})$。$r$ 仍是实际轮半径。</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">4</span><b>正运动学：4 条方程、3 个未知</b></div>
+      <p class="params-note">每个麦轮只给出<b>一条</b>约束（只有沿 $\hat n_i$ 的那一项被驱动）：</p>
+      <div class="math-block">$$\underbrace{\begin{bmatrix}\cos\beta_0 &amp; \sin\beta_0 &amp; x_0\sin\beta_0 - y_0\cos\beta_0\\ \cos\beta_1 &amp; \sin\beta_1 &amp; x_1\sin\beta_1 - y_1\cos\beta_1\\ \cos\beta_2 &amp; \sin\beta_2 &amp; x_2\sin\beta_2 - y_2\cos\beta_2\\ \cos\beta_3 &amp; \sin\beta_3 &amp; x_3\sin\beta_3 - y_3\cos\beta_3\end{bmatrix}}_{A}\boldsymbol{\xi} = \begin{bmatrix}q_0\\ q_1\\ q_2\\ q_3\end{bmatrix}$$</div>
+      <p class="params-note">超定 → 最小二乘 $\boldsymbol{\xi} = (A^{\top}\!A)^{-1}A^{\top}\!\mathbf q$。写成加减就是经典闭式解（注意 $1/\cos 45^{\circ}$）：</p>
+      <div class="math-block">$$\begin{aligned} v_x &amp;= \frac{q_0 + q_1 + q_2 + q_3}{4\cos 45^{\circ}}\\ v_y &amp;= \frac{-q_0 + q_1 + q_2 - q_3}{4\cos 45^{\circ}}\\ \omega_z &amp;= \frac{-q_0 + q_1 - q_2 + q_3}{4(a+b)\cos 45^{\circ}} \end{aligned}$$</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">5</span><b>Odom</b></div>
+      <p class="params-note">把速度换成位移即可：$\Delta q_i = r\cos45^{\circ}\,\Delta\phi_i$，同样的 4×3 矩阵解出 $(\Delta x_b,\ \Delta y_b,\ \Delta\theta)$，再旋到世界系积分。</p>
+      <div class="math-block">$$A\begin{bmatrix}\Delta x_b\\\Delta y_b\\\Delta\theta\end{bmatrix}=r\cos45^\circ\begin{bmatrix}\Delta\phi_{FL}\\\Delta\phi_{FR}\\\Delta\phi_{RL}\\\Delta\phi_{RR}\end{bmatrix}$$</div>
+      <div class="doc-warn"><b>精度提醒：</b>残差 $e_i = q_i - \hat n_i\cdot\vec v_i$ 表示反馈与模型的不一致，可能来自打滑、测量误差或参数偏差。辊子是点接触，地面不平或载荷不均时误差很大，建议用 IMU 补航向。</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">6</span><b>逆运动学</b></div>
+      <div class="math-block">$$\begin{aligned} \dot\phi_{FL} &amp;= \frac{v_x - v_y - (a+b)\omega_z}{r} &amp; \dot\phi_{FR} &amp;= \frac{v_x + v_y + (a+b)\omega_z}{r}\\ \dot\phi_{RL} &amp;= \frac{v_x + v_y - (a+b)\omega_z}{r} &amp; \dot\phi_{RR} &amp;= \frac{v_x - v_y + (a+b)\omega_z}{r} \end{aligned}$$</div>
+      <p class="params-note">记住两个反直觉的组合：<b>横移</b>时四轮转速大小相同、对角同号；<b>自转</b>时左右轮反向。</p>
+    </div>
+
+<div class="chain-card"><div class="chain-head"><span class="section-index">特例</span><b>逆解结果对照</b></div><div class="table-scroll"><table class="param-table"><thead><tr><th>运动</th><th>角速度（FL / FR / RL / RR）</th><th>轮子组合</th></tr></thead><tbody><tr><td>直行 $(v,0,0)$</td><td>$(+,+,+,+)\,v/r$</td><td>四轮同向</td></tr><tr><td>左移 $(0,v,0)$</td><td>$(-,+,+,-)\,v/r$</td><td>对角同向</td></tr><tr><td>自转 $(0,0,\omega)$</td><td>$(-,+,-,+)\,(a+b)\omega/r$</td><td>左右反向</td></tr></tbody></table></div></div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">7</span><b>工程实现检查项</b></div>
+      <ol class="chain-list">
+        <li>四个轮子的 $\beta$ 约定是否一致（X 型装反一个，横移就会变成自转）。</li>
+        <li>四个轮子必须同时着地：悬空一个轮子，最小二乘会把误差摊到所有自由度上。</li>
+        <li>辊子磨损、地面打滑会让 $v_y$ 明显偏大，可用 IMU 或视觉做外部校正。</li>
+        <li>最小二乘建议用 QR / SVD，并检查矩阵条件数。</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ D. 四轮四转（按参考结构：坐标系 → 反馈变量 → 叉乘 → 舵角 → 正解 → Odom → 逆解 → 检查项） ============ -->
+<section class="motors" data-model="four_wheel_steer">
+  <div class="panel-head"><span class="section-index">04</span><b>四轮独立转向、独立驱动底盘（4WIS4WID）</b><span class="muted">3 自由度 · 8 个电机 · 8 条观测</span></div>
+
+  <div class="motor-layers">
+    <article class="layer-card">
+      <div class="layer-head"><span class="layer-tag pos">位置控制</span><b>转向电机 steer_5 / 6 / 7 / 8</b></div>
+      <ol class="layer-list">
+        <li><b>控制模式</b>：<code>JointGroupPositionController</code>（ros2_control 的 position 接口）；硬件层 Keya 电机跑 CSP 位置模式。</li>
+        <li><b>指令</b>：单圈绝对舵角 rad（归一化到 $(-\pi,\ \pi]$），4 个一组发到 <code>steering_position_controller/commands</code>，顺序 FL FR RL RR。</li>
+        <li><b>解算</b>：逆解里 $\alpha_i = \operatorname{atan2}(v_{iy},\ v_{ix})$，再过支路策略（连续关节 / 折返 ±90° / 机械限位），最后做一阶滤波并归一化到单圈。</li>
+        <li><b>反馈用途</b>：舵关节位置 unwrap 成多圈连续角，作为正解里的 $\alpha_i$ 参与最小二乘。</li>
+      </ol>
+    </article>
+
+    <article class="layer-card">
+      <div class="layer-head"><span class="layer-tag vel">速度控制</span><b>行走电机 drive_1 / 2 / 3 / 4</b></div>
+      <ol class="layer-list">
+        <li><b>控制模式</b>：<code>JointGroupVelocityController</code>（velocity 接口）；硬件层把 rad/s 换算成 rpm。</li>
+        <li><b>指令</b>：关节角速度 rad/s，4 个一组发到 <code>wheel_velocity_controller/commands</code>，顺序 FL FR RL RR。</li>
+        <li><b>解算</b>：逆解里 $v_i = \lVert\vec v_i\rVert$ 得到轮缘线速度，再 $\div r$ 变成关节角速度，限幅 $\pm 25\ \mathrm{rad/s}$。</li>
+        <li><b>单位换算</b>：$\mathrm{rpm} = \dot\phi_j \cdot \dfrac{60}{2\pi} \cdot i_{\text{gear}} \cdot \sigma$，方向符号 $\sigma$ 用来解决电机安装朝向不一致的问题。</li>
+      </ol>
+    </article>
+  </div>
+
+  <div class="chains" style="padding:6px 0 0">
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">2</span><b>从电机反馈定义变量</b></div>
+      <p class="params-note">对每个车轮 $i$ 读取两类反馈：</p>
+      <ul class="chain-list">
+        <li><b>驱动反馈：</b>驱动轮实际旋转角度 $\phi_i$、角速度 $\dot\phi_i$；</li>
+        <li><b>转向反馈：</b>转向角 $\alpha_i$，表示车轮当前朝向相对车体 x 轴的角度。</li>
+      </ul>
+      <div class="math-block">$$s_i = r\dot\phi_i$$</div>
+      <p class="params-note">$s_i$ 是车轮沿自身滚动方向的线速度，单位 m/s。</p>
+      <div class="doc-note"><b>注意区分两个角度：</b>$\phi_i$ 是车轮绕自身轴线转过的角度，决定滚动距离；$\alpha_i$ 是转向角，决定车轮朝向。正运动学同时需要这两类反馈。</div>
+      <p class="params-note">以下假设反馈角度已完成零位和正方向标定，单位为 rad，角速度单位为 rad/s。</p>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">4</span><b>为什么出现转向角 $\alpha_i$</b></div>
+      <p class="params-note">车轮只能沿自身朝向滚动。$\alpha_i$ 就是第 $i$ 个车轮的朝向角，以车体 x 轴正方向为 0，逆时针为正。把滚动速度 $s_i$ 分解到车体 x、y 轴：</p>
+      <div class="math-block">$$v_{ix} = s_i\cos\alpha_i,\qquad v_{iy} = s_i\sin\alpha_i$$</div>
+      <div class="table-scroll"><table class="param-table">
+        <thead><tr><th>车轮朝向</th><th>$\alpha_i$</th><th>x 方向分量</th><th>y 方向分量</th></tr></thead>
+        <tbody>
+          <tr><td>正前方</td><td>0°</td><td>$s_i$</td><td>0</td></tr>
+          <tr><td>左前方</td><td>45°</td><td>$0.707\,s_i$</td><td>$0.707\,s_i$</td></tr>
+          <tr><td>正左方</td><td>90°</td><td>0</td><td>$s_i$</td></tr>
+          <tr><td>右前方</td><td>−45°</td><td>$0.707\,s_i$</td><td>$-0.707\,s_i$</td></tr>
+        </tbody>
+      </table></div>
+      <p class="params-note">因此，轮子实际测得的速度与底盘刚体运动必须同时满足：</p>
+      <div class="math-block">$$\boxed{\begin{aligned} v_x - \omega_z\, y_i &amp;= s_i\cos\alpha_i\\ v_y + \omega_z\, x_i &amp;= s_i\sin\alpha_i \end{aligned}}$$</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">5</span><b>正运动学：由四轮反馈求底盘速度</b></div>
+      <p class="params-note">目标是根据四个驱动轮的角速度和四个转向角，反推出底盘中心速度 $(v_x,\ v_y,\ \omega_z)$。将每个轮子的 x、y 方向约束按 FL、FR、RL、RR 排列，得到 8 条方程、3 个未知数：</p>
+      <div class="math-block">$$A\begin{bmatrix}v_x\\v_y\\\omega_z\end{bmatrix} = \mathbf b$$</div>
+      <div class="math-block">$$A = \begin{bmatrix} 1 &amp; 0 &amp; -b\\ 0 &amp; 1 &amp; a\\ 1 &amp; 0 &amp; +b\\ 0 &amp; 1 &amp; a\\ 1 &amp; 0 &amp; -b\\ 0 &amp; 1 &amp; -a\\ 1 &amp; 0 &amp; +b\\ 0 &amp; 1 &amp; -a \end{bmatrix},\qquad \mathbf b = \begin{bmatrix} s_{FL}\cos\alpha_{FL}\\ s_{FL}\sin\alpha_{FL}\\ s_{FR}\cos\alpha_{FR}\\ s_{FR}\sin\alpha_{FR}\\ s_{RL}\cos\alpha_{RL}\\ s_{RL}\sin\alpha_{RL}\\ s_{RR}\cos\alpha_{RR}\\ s_{RR}\sin\alpha_{RR} \end{bmatrix}$$</div>
+      <p class="params-note">由于方程数量多于未知数，实际通过最小二乘求解：</p>
+      <div class="math-block">$$\boldsymbol{\xi} = \begin{bmatrix}v_x\\v_y\\\omega_z\end{bmatrix} = A^{+}\mathbf b$$</div>
+      <p class="params-note">$A^{+}$ 表示 Moore–Penrose 伪逆。<b>工程实现建议使用 QR 或 SVD 求最小二乘解，不要显式计算矩阵逆或伪逆。</b></p>
+      <div class="doc-note"><b>重要说明：</b>上面两条约束隐含了理想纯滚动假设——轮子沿滚动方向的速度等于编码器测得的速度，同时垂直于滚动方向的速度为零。真实轮子会打滑，所以最小二乘给出的是“总残差平方最小”的折中解，不代表每个轮子都严格满足约束。</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">6</span><b>Odom：由编码器位置增量积分</b></div>
+      <p class="params-note">里程计的位姿积分建议使用驱动轮编码器位置，而不是只对速度做积分。</p>
+      <ol class="chain-list">
+        <li><b>6.1 计算驱动轮滚动距离：</b>$\Delta\phi_i = \phi_i(k) - \phi_i(k-1)$，$\Delta s_i = r\,\Delta\phi_i$。若编码器角度会在 $\pm\pi$ 或 0～2π 处跳变，需要先 unwrap 再算增量。</li>
+        <li><b>6.2 将轮子位移投影到车体坐标系：</b>用采样区间内的代表性舵角（小周期下可取区间平均舵角 $\bar\alpha_i$）：</li>
+      </ol>
+      <div class="math-block">$$\Delta\vec s_i = \begin{bmatrix}\Delta s_i\cos\bar\alpha_i\\ \Delta s_i\sin\bar\alpha_i\end{bmatrix}$$</div>
+      <ol class="chain-list">
+        <li><b>6.3 求底盘中心的局部位移和转角：</b>在采样周期足够短、转角足够小的近似下，$\Delta\vec p_i \approx \Delta\vec p_O + \Delta\vec\theta \times \vec r_i$，即</li>
+      </ol>
+      <div class="math-block">$$\Delta x_i = \Delta x_b - \Delta\theta\, y_i,\qquad \Delta y_i = \Delta y_b + \Delta\theta\, x_i$$</div>
+      <p class="params-note">把四轮位移代入，与正运动学<b>相同的几何矩阵</b> $A$ 组成最小二乘问题：</p>
+      <div class="math-block">$$A\begin{bmatrix}\Delta x_b\\ \Delta y_b\\ \Delta\theta\end{bmatrix} = \mathbf b_{\Delta}$$</div>
+      <ol class="chain-list">
+        <li><b>6.4 转换到 odom 世界坐标系并更新位姿：</b>设积分前的 yaw 为 $\theta_k$，</li>
+      </ol>
+      <div class="math-block">$$\begin{bmatrix}\Delta x_{odom}\\ \Delta y_{odom}\end{bmatrix} = R(\theta_k)\begin{bmatrix}\Delta x_b\\ \Delta y_b\end{bmatrix},\qquad R(\theta) = \begin{bmatrix}\cos\theta &amp; -\sin\theta\\ \sin\theta &amp; \cos\theta\end{bmatrix}$$</div>
+      <div class="math-block">$$\begin{aligned} x_{k+1} &amp;= x_k + \Delta x_{odom}\\ y_{k+1} &amp;= y_k + \Delta y_{odom}\\ \theta_{k+1} &amp;= \theta_k + \Delta\theta \end{aligned}$$</div>
+      <div class="doc-warn"><b>精度提醒：</b>上述位移关系是小角度近似，不是有限转角下的严格刚体积分。采样期间转角或舵角变化较大时，应提高计算频率，或采用 SE(2) 指数映射 / 数值积分；舵角跨越角度边界时也应先 unwrap。</div>
+      <p class="params-note"><b>6.5 ROS Odom 中的 pose 与 twist</b></p>
+      <ul class="chain-list">
+        <li><b>pose：</b>由编码器位置增量计算并积分得到 x、y、yaw（位置通道）；</li>
+        <li><b>twist：</b>由当前四轮驱动角速度与转向角，通过正运动学最小二乘得到 $v_x$、$v_y$、$\omega_z$（速度通道）。</li>
+      </ul>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">7</span><b>逆运动学：由底盘速度求四轮目标</b></div>
+      <p class="params-note">输入底盘期望速度 $\boldsymbol{\xi} = [v_x,\ v_y,\ \omega_z]^{\top}$，先用刚体叉乘关系求每个轮子安装位置处的目标速度：</p>
+      <div class="table-scroll"><table class="param-table">
+        <thead><tr><th>车轮</th><th>目标 x 速度</th><th>目标 y 速度</th></tr></thead>
+        <tbody>
+          <tr><td class="wheel">FL</td><td>$v_x - \omega_z\, b$</td><td>$v_y + \omega_z\, a$</td></tr>
+          <tr><td class="wheel">FR</td><td>$v_x + \omega_z\, b$</td><td>$v_y + \omega_z\, a$</td></tr>
+          <tr><td class="wheel">RL</td><td>$v_x - \omega_z\, b$</td><td>$v_y - \omega_z\, a$</td></tr>
+          <tr><td class="wheel">RR</td><td>$v_x + \omega_z\, b$</td><td>$v_y - \omega_z\, a$</td></tr>
+        </tbody>
+      </table></div>
+      <p class="params-note">再把二维速度向量转换成目标舵角和轮子线速度：</p>
+      <div class="math-block">$$\alpha_{i,\mathrm{target}} = \operatorname{atan2}(v_{iy},\ v_{ix}),\qquad v_i = \sqrt{v_{ix}^{\,2} + v_{iy}^{\,2}},\qquad \dot\phi_{i,\mathrm{target}} = \frac{v_i}{r}$$</div>
+      <p class="params-note"><b>7.1 舵角优化</b>：同一个轮子方向可以用两种等效方式表达——方案 A：舵角 $\alpha_i$、驱动速度 $+v_i$；方案 B：舵角 $\alpha_i + \pi$、驱动速度 $-v_i$。控制器应结合当前舵角，选择转动距离更短且符合机械限位的方案。目标轮速接近零时，建议保持当前舵角并把驱动速度设为零，避免舵角无意义地跳变。</p>
+      <p class="params-note"><b>7.2 速度限幅</b>：若某个轮子的目标速度超过最大允许值，应对四个轮子的目标速度<b>统一乘以同一个缩放系数</b>，保持四轮速度比例；不要对每个轮子分别硬截断，否则可能改变原本期望的底盘运动方向。</p>
+      <div class="table-scroll"><table class="param-table">
+        <thead><tr><th>特例</th><th>输入</th><th>四轮舵角 $\alpha$</th><th>四轮轮速 $s$</th><th>要点</th></tr></thead>
+        <tbody>
+          <tr><td>直行</td><td>$v_x\ 0.5$</td><td>0° ×4</td><td>0.500 ×4</td><td>$\omega_z = 0$，无瞬心</td></tr>
+          <tr><td>横移</td><td>$v_y\ 0.4$</td><td>+90° ×4</td><td>0.400 ×4</td><td>四轮同相转向，车身朝向不变</td></tr>
+          <tr><td>原地自转</td><td>$\omega_z\ 1.0$</td><td>132°, 48°, −132°, −48°</td><td>0.269 ×4</td><td>各轮沿圆周切线，$|s| = |\omega_z|\sqrt{a^2+b^2}$</td></tr>
+          <tr><td>弧线</td><td>$v_x\ 0.5,\ \omega_z\ 0.6$</td><td>17°, 11.2°, −17°, −11.2°</td><td>0.410 / 0.620</td><td>反相转向，$R = 0.833$ m，内侧角大</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">8</span><b>工程实现时的检查项</b></div>
+      <ol class="chain-list">
+        <li>四个驱动角度的正方向、零位和单位是否统一；</li>
+        <li>四个舵角的正方向、零位和车体 x 轴参考方向是否统一；</li>
+        <li>轮子顺序是否始终一致：FL、FR、RL、RR；</li>
+        <li>车轮有效半径 $r$、半轴距 $a$、半轮距 $b$ 是否经过实测；</li>
+        <li>编码器角度是否需要 unwrap；舵角跨越 $\pm\pi$ 时是否采用连续角度处理；</li>
+        <li>轮胎是否发生侧滑，四轮反馈是否存在明显不一致（看残差）；</li>
+        <li>最小二乘是否使用 QR / SVD，并检查矩阵条件数。</li>
+      </ol>
+      <div class="doc-warn"><b>模型适用假设：</b>以上是理想四轮独立转向模型，假设轮胎纯滚动、无侧滑，并暂时忽略转向轴与轮地接触点之间的偏置（例如主销偏距 / 擦地半径）。如果实际机构存在明显偏置，需要把转向几何和接触点运动纳入模型。</div>
+    </div>
+
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">9</span><b>最后补充：减速器</b></div>
+      <p class="params-note">上面的推导直接从“轮子实际角度、轮子实际角速度”开始。如果编码器安装在减速器输出侧，反馈可直接按本文使用；如果编码器在减速器输入侧，则需要按减速比换算到轮子侧。反向下发电机目标时，再按减速比换算回电机侧。具体还需确认电机方向、编码器零位与转向零位标定。</p>
+      <p class="params-note">建议先用<b>低速直线、原地旋转、纯横移、斜向运动</b>四组测试验证符号与几何参数，再接入完整里程计和速度控制闭环。</p>
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table class="param-table">
+      <thead><tr><th>轮</th><th>转向电机（位置控制）</th><th>行走电机（速度控制）</th><th>舵角来源</th><th>轮速来源</th></tr></thead>
+      <tbody>
+        <tr><td class="wheel">FL 左前</td><td><code>steer_6</code> → FL steering_joint</td><td><code>drive_2</code> → FL wheel_joint</td><td>$\operatorname{atan2}(v_{iy}, v_{ix})$</td><td>$\lVert\vec v_i\rVert\,/\,r$</td></tr>
+        <tr><td class="wheel">FR 右前</td><td><code>steer_5</code> → FR steering_joint</td><td><code>drive_1</code> → FR wheel_joint</td><td>$\operatorname{atan2}(v_{iy}, v_{ix})$</td><td>$\lVert\vec v_i\rVert\,/\,r$</td></tr>
+        <tr><td class="wheel">RL 左后</td><td><code>steer_7</code> → RL steering_joint</td><td><code>drive_3</code> → RL wheel_joint</td><td>$\operatorname{atan2}(v_{iy}, v_{ix})$</td><td>$\lVert\vec v_i\rVert\,/\,r$</td></tr>
+        <tr><td class="wheel">RR 右后</td><td><code>steer_8</code> → RR steering_joint</td><td><code>drive_4</code> → RR wheel_joint</td><td>$\operatorname{atan2}(v_{iy}, v_{ix})$</td><td>$\lVert\vec v_i\rVert\,/\,r$</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="chains" style="padding:6px 0 0">
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">A</span><b>逆解链路 · cmd_vel → 8 电机</b></div>
+      <ol class="chain-list">
+        <li><code>cmd_vel</code> 进 <code>ChassisNode::cmdVelCallback</code>，只取 <code>linear.x / linear.y / angular.z</code></li>
+        <li><code>Chassis::kinematics3D()</code> 算 4 个轮心速度、4 个舵角、4 个轮缘线速度</li>
+        <li><code>applySteerKinematicsPostProcess()</code> 处理 $\alpha_i$ 与 $\alpha_i + \pi$ 的等价支路</li>
+        <li>轮速 ÷ <code>wheel_radius</code> 得到关节 rad/s，发到 <code>wheel_velocity_controller/commands</code></li>
+        <li>舵角一阶滤波、归一化到单圈，发到 <code>steering_position_controller/commands</code></li>
+        <li>硬件层：rad/s → rpm（乘减速比、乘方向符号），舵角 → 以直行角度为基准的 Keya 位置增量</li>
+      </ol>
+    </div>
+    <div class="chain-card">
+      <div class="chain-head"><span class="section-index">B</span><b>正解链路 · 8 电机 → odom</b></div>
+      <ol class="chain-list">
+        <li><code>/joint_states</code> 进 <code>JointFeedbackCache</code>：舵角展开成多圈连续角，轮位保存 rad</li>
+        <li>$\theta \times \dfrac{N}{2\pi} \rightarrow$ int32 counts，写进 <code>data.encoder</code></li>
+        <li>$\Delta c \times \dfrac{2\pi r}{N} \div \Delta t \rightarrow$ 4 个轮速 m/s</li>
+        <li>4 组 $(\alpha_i, s_i)$ 构成 8 个观测，对 $(v_x, v_y, \omega_z)$ 作法方程 $A^{\top}\!A\,x = A^{\top}\!b$</li>
+        <li>3×3 显式求逆得到机体速度；退化时退回“平均 + 差速”近似</li>
+        <li><code>integrateOdometryBodyTwist()</code> 按 yaw 旋到世界系并一阶积分，发布 <code>odom</code> 与 <code>odom→base_link</code> TF</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="params" data-model="four_wheel_steer">
+  <div class="panel-head"><span class="section-index">05</span><b>参数与接口</b><span class="muted">数值取自 chassis_node_params.yaml / chassis_base.hpp</span></div>
+  <div class="table-scroll">
+    <table class="param-table">
+      <thead><tr><th>参数</th><th>含义</th><th>数值</th><th>用在哪一步</th></tr></thead>
+      <tbody>
+        <tr><td><code>wheelbase</code></td><td>轴距 L</td><td>0.40 m</td><td>轮心偏距 $x = \pm L/2$</td></tr>
+        <tr><td><code>track_width</code></td><td>轮距 W</td><td>0.36 m</td><td>轮心偏距 $y = \pm W/2$</td></tr>
+        <tr><td><code>wheel_radius</code></td><td>轮半径 r</td><td>0.055 m</td><td>轮速 m/s ↔ 关节 rad/s、每 tick 位移</td></tr>
+        <tr><td><code>encoder_resolution</code></td><td>编码器分辨率</td><td>10000 pulse/rev</td><td>角度与编码器计数换算</td></tr>
+        <tr><td><code>max_linear_velocity</code></td><td>线速度上限，也用于单轮缘限幅</td><td>1.0 m/s</td><td>逆解最后一步之后</td></tr>
+        <tr><td><code>max_wheel_speed</code></td><td>轮关节角速度上限</td><td>25.0 rad/s</td><td>m/s → rad/s 之后</td></tr>
+        <tr><td><code>steer_branch_hysteresis_rad</code></td><td>δ 与 δ+π 支路迟滞</td><td>0.22 rad</td><td>连续关节的支路选择</td></tr>
+        <tr><td><code>control_frequency</code></td><td>控制环频率</td><td>50 Hz</td><td>dt = 0.02 s，正解与积分都用它</td></tr>
+        <tr><td><code>cmd_timeout</code></td><td>指令超时停车</td><td>0.5 s</td><td>超时后轮速目标置零</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="table-scroll">
+    <table class="param-table">
+      <thead><tr><th>方向</th><th>话题</th><th>类型</th></tr></thead>
+      <tbody>
+        <tr><td>订阅</td><td><code>cmd_vel</code></td><td>geometry_msgs/msg/Twist</td></tr>
+        <tr><td>订阅</td><td><code>/joint_states</code></td><td>sensor_msgs/msg/JointState（仅编码器里程计时）</td></tr>
+        <tr><td>发布</td><td><code>wheel_velocity_controller/commands</code></td><td>Float64MultiArray，4 × rad/s，顺序 FL FR RL RR</td></tr>
+        <tr><td>发布</td><td><code>steering_position_controller/commands</code></td><td>Float64MultiArray，4 × rad，单圈绝对角</td></tr>
+        <tr><td>发布</td><td><code>odom</code> / <code>/tf</code></td><td>nav_msgs/msg/Odometry、odom→base_link</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="params-note">代码位置：<code>chassis_node/src/chassis_node.cpp</code>（桥接、滤波、发布）、<code>chassis_base.cpp:kinematics3D()</code>（逆解）、<code>chassis_base.cpp:solveBodyVelocityFromWheelTwist()</code>（正解）、<code>chassis_base.cpp:integrateOdometryBodyTwist()</code>（积分）、<code>qilin_hardware/include/qilin_hardware/rdf/keya_joint_units.hpp</code>（rad/s ↔ rpm、舵角 ↔ counts）。</p>
+</section>
+
+<footer>
+  <span class="brand">⌁ CHASSIS KINEMATICS LAB</span>
+  <span>用于理解公式 · 不连接 ROS · 几何按对称近似建模（实车 CAD 前后不对称未建模）</span>
+</footer>
+</main>
+</body>
+</html>

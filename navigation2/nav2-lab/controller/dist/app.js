@@ -1,0 +1,50 @@
+'use strict';
+const $=s=>document.querySelector(s),C=ControlLab,L=ControllerLessons;
+let algorithm='dwb',stage=3,result;
+const canvas=$('#scene'),ctx=canvas.getContext('2d'),scale=210;
+const point=p=>({x:110+p.x*scale,y:285-p.y*scale});
+function parameters(){const p={};for(const id of ['yaw','offset','speed','lookahead','weight','temperature','heading','horizon','mpcSmooth','maxW']){p[id]=Number($('#'+id).value);$('#'+id+'Value').textContent=p[id].toFixed(id==='yaw'||id==='heading'?0:2)+(id==='yaw'||id==='heading'?'°':id==='speed'?' m/s':id==='lookahead'||id==='offset'?' m':'')}p.yaw*=Math.PI/180;p.heading*=Math.PI/180;p.obstacle=$('#obstacle').checked;return p}
+function math(el,tex){katex.render(tex,el,{displayMode:true,throwOnError:false,strict:false})}
+function renderExampleBody(e){
+ let html=e.math.map(()=>'<div class="math example-math"></div>').join('');
+ for(const table of e.tables||[]){
+  html+='<p>'+table.caption+'</p><div class="table-scroll worked-table"><table><thead><tr>'+table.headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+table.rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ }
+ return html+(e.afterMath||[]).map(()=>'<div class="math example-math"></div>').join('');
+}
+function renderWorkedLesson(id){
+ const lesson=L[id],example=ControllerExamples[id];
+ $('#exampleContext').textContent=example.context;
+ $('#cards').innerHTML=lesson.stages.map(([title,text],i)=>{
+  const e=example.steps[i];
+  return `<div class="lesson-row" data-stage="${i}"><article class="card theory-card"><h3>${i+1} · ${title}</h3><p class="plain-explanation">${e.plain}</p><div class="math theory-formula"></div><dl class="symbol-list">${e.symbols.map(([,meaning])=>`<div><dt class="symbol-math"></dt><dd>${meaning}</dd></div>`).join('')}</dl><details class="step-notes"><summary>${id==='mpc'?'模型与求解实现':'源码中的处理'}</summary><p>${text}</p></details></article><article class="card example-card"><h3>${i+1} · 数值例子</h3><p>${e.text}</p>${renderExampleBody(e)}</article></div>`;
+ }).join('');
+ document.querySelectorAll('.lesson-row').forEach((row,i)=>{
+  const e=example.steps[i];math(row.querySelector('.theory-formula'),lesson.stages[i][2]);
+  row.querySelectorAll('.symbol-math').forEach((el,j)=>katex.render(e.symbols[j][0],el,{throwOnError:false,strict:false}));
+  row.querySelectorAll('.example-math').forEach((el,j)=>math(el,[...e.math,...(e.afterMath||[])][j]));
+  if(id==='dwb'&&i===0)DWBSampling.mount(row.querySelector('.example-card'));
+ });
+}
+function renderEvaluation(id){
+ const lesson=L[id],evaluation=lesson.evaluation;
+ $('#evaluationTitle').textContent=lesson.name+' · 算法评价';
+ $('#evaluationRows').innerHTML=[['计算资源',evaluation.resource],['适用底盘',evaluation.bases],['适用场景',evaluation.scenes],['主要局限',evaluation.limits]].map(([label,text])=>`<div><dt>${label}</dt><dd>${text}</dd></div>`).join('');
+ $('#evaluationReference').innerHTML=`参考：<a href="${evaluation.reference}" target="_blank" rel="noreferrer">${id==='mpc'?'MPC 参考文档':'官方控制器说明'} ↗</a> · 适配与局限以本地源码为准`;
+}
+function select(id){$('#mpcReference').hidden=id!=='mpc';if(id==='mpc')MPCReference.render($('#mpcReference'));const yaw=$('#yaw');yaw.min=id==='mpc'?-30:-120;yaw.max=id==='mpc'?30:120;if(id==='mpc')yaw.value=Math.max(-30,Math.min(30,+yaw.value));renderEvaluation(id);$('#dwbCritics').hidden=id!=='dwb';algorithm=id;stage=0;const lesson=L[id];document.querySelectorAll('[data-algorithm]').forEach(b=>{const on=b.dataset.algorithm===id;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))});document.querySelectorAll('[data-control]').forEach(el=>el.hidden=!lesson.controls.includes(el.dataset.control));$('#summary').textContent=lesson.summary;$('#lessonTitle').textContent=lesson.name+' · 控制逻辑';renderWorkedLesson(id);$('#params').innerHTML=lesson.params.map(row=>`<tr>${row.map(text=>`<td>${text.replaceAll('<','&lt;').replaceAll('>','&gt;')}</td>`).join('')}</tr>`).join('');$('#source').textContent=id==='mpc'?'教学实现：controller/dist/mpc.js（当前 Navigation2 仓库未提供独立传统 MPC 插件）':'插件：'+lesson.plugin+' · 源码：navigation2/'+lesson.source;$('#limits').textContent=lesson.limit;$('#flow').innerHTML=lesson.flow.map((text,i)=>`${i?'<span aria-hidden="true">→</span>':''}<button data-flow="${i}">${text}</button>`).join('');$('#flow').querySelectorAll('button').forEach(b=>b.onclick=()=>{stage=Math.min(3,Number(b.dataset.flow));render()});compute()}
+function compute(){result=C.compute(algorithm,parameters());render()}
+function render(){const lesson=L[algorithm],s=lesson.stages[stage],u=result.command;$('#visualLabel').textContent=lesson.tag;$('#metrics').innerHTML=`<div class="metric">线速度 v · m/s<b>${u.v.toFixed(3)}</b></div><div class="metric">角速度 ω · rad/s<b>${u.w.toFixed(3)}</b></div><div class="metric status">控制状态<b>${!result.safe?'预测不可行 · 输出零速度':algorithm==='shim'?(result.phase==='rotate'?'Shim 接管 · 原地旋转':'已交接 RPP · 跟踪路径'):'可行控制'}</b></div>`;$('#step').innerHTML=`<h3>${stage+1} / 4 · ${s[0]}</h3><p>${s[1]}</p><div class="math"></div>`;math($('#step .math'),s[2]);$('#previous').disabled=stage===0;$('#next').disabled=stage===3;document.querySelectorAll('[data-stage]').forEach(c=>c.classList.toggle('active',+c.dataset.stage===stage));$('#flow').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('active',Math.min(3,i)===stage));const e=result.extra;$('#details').textContent=algorithm==='mpc'?`目标函数 ${e.initialCost.toFixed(3)} → ${e.cost.toFixed(3)} · ${e.iterations} 轮确定性迭代 · ${e.converged?'达到迭代收敛阈值':'有限迭代近似解'}。灰线是线性模型的迭代预测，绿色线是按同一速度序列进行的非线性差速验证；碰撞时拒绝输出。`:algorithm==='dwb'?`合法候选 ${e.validCount} / ${result.candidates.length}；最优评分 ${result.best?.score.toFixed(3)??'—'}。本页评分：路径距离² × ${$('#weight').value} + 终点距离 + 障碍项 × 4 + 转速² × 0.08。`:algorithm==='mppi'?`合法样本 ${e.validCount} / ${result.candidates.length}；最大权重 ${Math.max(...result.candidates.map(c=>c.weight)).toFixed(3)}。预测线使用更新后的整段控制序列。`:algorithm==='graceful'?`r=${e.r.toFixed(3)} m · φ=${e.phi.toFixed(3)} rad · δ=${e.delta.toFixed(3)} rad · κ=${e.k.toFixed(3)} m⁻¹`:algorithm==='shim'?`朝向差 ${e.error.toFixed(3)} rad · 接管阈值 ${e.threshold} rad · primary_controller=RPP`:`前视点（机器人系）x=${e.x.toFixed(3)} m，y=${e.y.toFixed(3)} m · κ=${e.k.toFixed(3)} m⁻¹`;
+$('#candidateLegend').textContent=algorithm==='mpc'?'细线：求解迭代；虚线：线性模型最终预测':algorithm==='mppi'?'细线：样本；粗细表示权重':algorithm==='dwb'?'细线：速度候选':'圆点：前视 / 运动目标';draw()}
+function line(path,color,width=2,dash=[]){if(!path.length)return;ctx.beginPath();path.forEach((p,i)=>{const q=point(p);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y)});ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
+function circle(p,r,color,fill){const q=point(p);ctx.beginPath();ctx.arc(q.x,q.y,r*scale,0,2*Math.PI);ctx.strokeStyle=color;ctx.lineWidth=2;if(fill){ctx.fillStyle=fill;ctx.fill()}ctx.stroke()}
+function arrow(p,yaw,color,length=.32){const q=point(p),end=point({x:p.x+length*Math.cos(yaw),y:p.y+length*Math.sin(yaw)});ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.lineTo(end.x,end.y);for(const a of [-.5,.5]){ctx.moveTo(end.x-10*Math.cos(yaw+a),end.y+10*Math.sin(yaw+a));ctx.lineTo(end.x,end.y)}ctx.stroke()}
+function text(p,label,color='#475569'){const q=point(p);ctx.fillStyle=color;ctx.font='15px sans-serif';ctx.fillText(label,q.x+10,q.y-12)}
+function draw(){ctx.clearRect(0,0,960,570);ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,960,570);for(let x=-.5;x<4;x+=.5)line([{x,y:-1.35},{x,y:1.35}],'#e5eaf2',1);for(let y=-1;y<=1;y+=.5)line([{x:-.4,y},{x:3.9,y}],'#e5eaf2',1);line([{x:0,y:0},{x:3.9,y:0}],'#cbd5e1',1);line(result.scene.path,'#527cc6',3,[8,5]);text(result.scene.path.at(-1),'参考路径','#527cc6');const obstacle=result.scene.obstacle;if(obstacle){circle(obstacle,obstacle.r+C.RADIUS,'#d8a0a0','#fee2e277');circle(obstacle,obstacle.r,'#a83c3c','#c55353');text({x:obstacle.x,y:obstacle.y+obstacle.r+.15},'障碍 + 足迹裕量','#a83c3c')}
+if(result.candidates.length&&stage>=1){const max=Math.max(...result.candidates.map(c=>c.weight),.001);for(const c of result.candidates)line(c.path,c.valid?(algorithm==='mppi'?'#7889bc55':'#8296b177'):'#c5535388',algorithm==='mppi'?1+3*c.weight/max:1,c.valid?[]:[4,4]);if(algorithm==='dwb'&&result.best&&stage>=2)line(result.best.path,'#d48a26',4)}
+if(algorithm==='mpc'&&stage>=2)line(result.extra.linearPath,'#8a74bb',2.5,[7,4]);
+if(!result.candidates.length){const target=result.scene.target;line([{x:0,y:0},target],'#8a74bb',2,[5,5]);circle(target,.04,'#6e56a0','#8a74bb');text(target,algorithm==='graceful'?'运动目标位姿':'前视点','#6e56a0');if(algorithm==='graceful')arrow(target,target.yaw,'#8a74bb',.4);if(algorithm==='rpp'){circle({x:0,y:0},Math.hypot(target.x,target.y),'#c4b5df');const k=result.extra.k;if(Math.abs(k)>.05&&Math.abs(1/k)<3){const yaw=Number($('#yaw').value)*Math.PI/180;const center={x:-Math.sin(yaw)/k,y:Math.cos(yaw)/k};circle(center,Math.abs(1/k),'#d9d0e8')}}}
+if(stage>=3)line(result.trajectory,result.safe?'#1e8064':'#c55353',4,result.safe?[]:[7,5]);const yaw=Number($('#yaw').value)*Math.PI/180;circle({x:0,y:0},C.RADIUS,'#2457a7','#dce8fb');arrow({x:0,y:0},yaw,'#2457a7');text({x:-.2,y:-.32},'机器人 O');text({x:3.55,y:-.1},'x / m');text({x:-.4,y:1.2},'+y 左');if(algorithm==='shim'&&result.phase==='rotate'){ctx.beginPath();ctx.arc(110,285,65,-yaw-.9,-yaw+.9);ctx.strokeStyle='#d48a26';ctx.lineWidth=4;ctx.stroke();text({x:.1,y:-.6},'v = 0 · 原地对齐','#b3731d')}
+}
+$('#algorithms').innerHTML=Object.entries(L).map(([id,l])=>`<button data-algorithm="${id}" aria-pressed="false">${l.name}</button>`).join('');document.querySelectorAll('[data-algorithm]').forEach(b=>b.onclick=()=>select(b.dataset.algorithm));$('#controls').addEventListener('input',compute);$('#previous').onclick=()=>{stage=Math.max(0,stage-1);render()};$('#next').onclick=()=>{stage=Math.min(3,stage+1);render()};CriticView.init();select(L[new URLSearchParams(location.search).get('algorithm')]?new URLSearchParams(location.search).get('algorithm'):'dwb');
+window.controllerDebug=()=>({algorithm,stage,command:result.command,safe:result.safe,candidates:result.candidates.length,phase:result.phase});

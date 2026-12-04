@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#113b38"><title>Nav2 全局规划实验室 · 看见算法的每一步</title><meta name="description" content="设置代价地图与起终点，以可暂停动画学习 NavFn、Theta*、Smac 2D、Hybrid-A* 与 State Lattice。"><link rel="stylesheet" href="../../vendor/katex/katex.min.css"><link rel="stylesheet" href="style.css"><script defer src="../../vendor/katex/katex.min.js"></script><script defer src="engine.js"></script><script defer src="palette.js"></script><script defer src="lessons.js"></script><script defer src="app.js"></script></head>
+<body>
+<header class="topbar"><a class="brand" href="#"><span class="brandmark">⌁</span><span>NAV2 <b>PLANNER LAB</b></span></a><span class="edition">交互式算法笔记 <i></i> 浏览器教学版</span><a href="#compare" class="toplink">算法对照 ↗</a><a href="#algorithmLesson" class="toplink">算法与参数 ↗</a></header>
+<main>
+<section class="intro"><div><h1>全局路径规划</h1><p>NavFn · Theta* · Smac 2D · Hybrid-A* · State Lattice</p></div></section>
+<nav id="algorithms" class="algorithm-tabs" aria-label="选择规划算法"></nav>
+<section class="workspace">
+<div class="map-panel">
+ <div class="map-toolbar"><div><span class="section-index">01</span><b>代价地图</b><span id="mapSize" class="muted">30 × 20</span></div><label class="select-wrap"><span class="sr-only">地图场景</span><select id="scenario"><option value="islands">障碍岛屿</option><option value="empty">空旷区域</option><option value="turn">绕过隔墙</option></select></label></div>
+ <div class="editbar"><div class="segmented" id="tools" aria-label="地图操作"><button data-tool="start" class="active">S 起点</button><button data-tool="goal">G 目标</button><button data-tool="wall">▧ 障碍</button><button data-tool="erase">⌫ 擦除</button><button data-tool="inspect">⌕ 查看</button></div><button id="restore" class="text-button">恢复地图 ↺</button></div>
+ <div class="canvas-wrap"><canvas id="map" width="1080" height="720" tabindex="0" aria-label="交互代价地图，点击设置起点和目标。也可使用下方坐标输入框。"></canvas><div class="canvas-badge"><span class="live-dot"></span><span id="canvasStatus">等待探索</span></div><div id="hoverInfo" class="hover-info">移动到格子查看代价</div></div>
+ <section class="playback" aria-label="动画播放控制"><div class="play-buttons"><button id="previous" class="icon-button" title="上一步" aria-label="上一步">◀</button><button id="play" class="primary">▶ 开始探索</button><button id="next" class="icon-button" title="下一步" aria-label="下一步">▶|</button><button id="reset" class="icon-button" title="重新开始" aria-label="重新开始">↺</button></div><div class="timeline"><label for="scrub"><span id="progressLabel">准备就绪</span><span id="progressCount">0 / 0</span></label><input id="scrub" type="range" min="0" max="1" value="0" aria-label="动画进度"></div><label class="speed-label">播放速度<select id="speed"><option value="1">慢速 · 1 步/秒</option><option value="5" selected>标准 · 5 步/秒</option><option value="20">快速 · 20 步/秒</option><option value="80">总览 · 80 步/秒</option></select></label><button id="finish" class="text-button">查看结果 →</button></section>
+ <div class="value-key"><div class="value-key-head"><b id="valueTitle">地图通行代价 C</b><span><i class="updated-swatch"></i>本步更新</span></div><div class="color-scale"><span>低 <b id="scaleMin">0</b></span><i class="color-ramp"></i><span>高 <b id="scaleMax">252</b></span></div><p id="valueHint">数字是局部地图代价；A* 搜索默认显示 f，NavFn 梯度提取显示 P。</p></div>
+ <div class="legend"><span><i class="obstacle-swatch" style="--c:#ff00ff"></i>障碍 254</span><span><i style="--c:#182f30"></i>未计算 ∞</span><span><i style="--c:#f4ce76"></i>当前节点</span><span><i style="--c:#46ef86"></i>下一节点</span><span><i style="--c:#e8f8bc"></i>路径</span></div>
+
+ <div id="thetaParentLegend" class="theta-parent-legend" hidden><span><i class="parent-line old"></i>虚线：当前／旧父节点连接</span><span><i class="parent-line new"></i>实线：LOS 接受的新父节点连接</span><p id="parentHint">遍历节点时显示父节点关系。</p></div>
+ <div id="nextNodeHint" class="next-node-hint" aria-live="polite"></div>
+ <div id="updateDetails" class="update-details" aria-live="polite">开始探索后，每个格子的数字会随步骤更新。</div>
+ <div class="endpoint-controls"><div><span class="point-chip start-chip">S</span><b>起点</b><label>x <input id="sx" type="number" min="0" max="29" value="3"></label><label>y <input id="sy" type="number" min="0" max="19" value="15"></label></div><div><span class="point-chip goal-chip">G</span><b>目标</b><label>x <input id="gx" type="number" min="0" max="29" value="26"></label><label>y <input id="gy" type="number" min="0" max="19" value="4"></label></div></div>
+ <div class="pose-controls" id="poseControls"><label>起点朝向 <input id="startAngle" type="range" min="-180" max="180" step="15" value="0"><output id="startAngleValue">0°</output></label><label>目标朝向 <input id="goalAngle" type="range" min="-180" max="180" step="15" value="0"><output id="goalAngleValue">0°</output></label></div>
+ <div class="map-settings"><label><input id="numbers" type="checkbox" checked> 格内数值</label><label><input id="heat" type="checkbox" checked> 数值色阶</label><label>显示 <select id="valueLayer"><option value="auto">自动：搜索 f / 提取 P</option><option value="f">优先值 f = g + h</option><option value="g">累计值 g / 势值 P</option><option value="h">启发估计 h</option><option value="map">地图代价 C</option></select></label><label><input id="arrows" type="checkbox" checked> 显示方向</label><label>代价权重 <select id="weight"><option value="0">0 · 只看距离</option><option value="2" selected>2 · 平衡</option><option value="6">6 · 远离障碍</option></select></label></div>
+</div>
+<aside class="lesson-panel">
+ <div class="lesson-head"><span class="section-index">02</span><b>计算过程</b><span id="modeTag" class="tag">势场</span></div>
+ <div class="lesson-intro"><div id="algoSubtitle" class="eyebrow"></div><h2 id="algoTitle"></h2><p id="algoDescription"></p></div>
+ <div id="stages" class="stages" aria-label="算法阶段"></div>
+ <div class="step-card" aria-live="polite"><div class="step-kicker"><span id="stepPhase">准备开始</span><span id="stepCount">STEP 000</span></div><h3 id="stepTitle">输入：起点与目标</h3><p id="stepText">设置起终点后，播放或单步计算。</p><div id="formula" class="math-block"></div></div>
+ <div class="metrics"><div><span id="gLabel">累计代价 g</span><strong id="gValue">—</strong></div><div><span>启发估计 h</span><strong id="hValue">—</strong></div><div><span>优先值 f</span><strong id="fValue">—</strong></div></div>
+ <div class="inspect-card"><div><b>格子观察器</b><span id="cellPosition">尚未选择</span></div><p id="cellDetails">切换「查看」，点击格子查看地图代价和当前计算值。</p></div>
+ <details class="notes"><summary>这与真实 Nav2 有什么区别？</summary><p id="limitations"></p><p>这里的耗时、节点数和路径不能用作 Nav2 性能排名。圆形足迹、保守线段碰撞检查、搜索预算与终止条件均为教学选择。</p></details>
+</aside>
+</section>
+
+<div id="notice" class="notice" role="status"></div>
+<section id="compare" class="comparison"><div class="comparison-heading"><div><h2><span class="section-index">03</span>算法对照</h2></div></div><div class="table-scroll"><table><thead><tr><th>算法</th><th>搜索状态</th><th>邻居 / 更新</th><th>路径恢复</th><th>核心观察点</th></tr></thead><tbody><tr><td>NavFn Dijkstra / A*</td><td>(x, y)</td><td>四邻域势更新</td><td>沿负梯度提取</td><td>势场不是父节点树</td></tr><tr><td>Theta*</td><td>(x, y)</td><td>邻居 + LOS 重连</td><td>父节点回溯</td><td>直线可跨过中间格子</td></tr><tr><td>Smac 2D</td><td>(x, y)</td><td>八邻域扩展</td><td>回溯 → 位置平滑</td><td>朝向是后处理结果</td></tr><tr><td>Hybrid-A*</td><td>(x, y, θ)</td><td>车辆模型曲线投影</td><td>回溯运动序列</td><td>朝向影响下一步动作</td></tr><tr><td>State Lattice</td><td>(x, y, θ)</td><td>预定义运动基元</td><td>展开基元采样点</td><td>可行动作由基元集定义</td></tr></tbody></table></div></section>
+<section id="algorithmLesson" class="algorithm-lesson" aria-live="polite"></section>
+<section id="smac-params" class="smac-params" hidden>
+<div class="params-head"><h2><span class="section-index">04</span>Smac 2D：搜索与平滑</h2></div>
+<div class="params-grid">
+ <article class="params-card"><h3>01 · 搜索：容差与通行代价</h3>
+  <p><code>tolerance</code> 是目标容差，单位 m。搜索未到达目标格时，可尝试返回容差内最接近目标的节点。</p>
+  <p>格子距离阈值 = <code>tolerance / resolution</code>。逼近阶段由 <code>max_on_approach_iterations</code> 限制继续搜索的次数。</p>
+  <svg class="tolerance-demo" viewBox="0 0 560 126" role="img" aria-label="tolerance 容差圈示意：目标不可达时，路径止于圈内最近节点 B">
+    <circle cx="430" cy="63" r="52" fill="#eef5ee" stroke="#9db8a8" stroke-dasharray="5 4"/>
+    <text x="430" y="13" text-anchor="middle" font-size="10" fill="#6c8069">容差圈 r = tolerance / 分辨率 = 10 格（0.5 m）</text>
+    <polyline points="18,86 120,72 210,78 300,64 380,63" fill="none" stroke="#2d8572" stroke-width="2.5"/>
+    <circle cx="18" cy="86" r="4" fill="#2d8572"/>
+    <text x="18" y="104" text-anchor="middle" font-size="10" fill="#436750">S 起点</text>
+    <circle cx="380" cy="63" r="4" fill="#c98a3c"/>
+    <text x="372" y="48" text-anchor="end" font-size="10" fill="#82592a">B 最近节点（返回终点）</text>
+    <circle cx="430" cy="63" r="4" fill="#b76745"/>
+    <text x="430" y="122" text-anchor="middle" font-size="10" fill="#a4553a">G 请求目标（不可达）</text>
+    <line x1="386" y1="63" x2="424" y2="63" stroke="#82592a" stroke-dasharray="3 3"/>
+    <text x="405" y="55" text-anchor="middle" font-size="9" fill="#82592a">≤ tolerance</text>
+  </svg>
+  <p>每步通行代价：<span class="formula-line">\Delta g=d\left(1+k\frac{C}{252}\right),\quad d\in\{1,\sqrt 2\}</span>其中 <code>k</code> 为代价权重，<code>C</code> 为地图代价；k = 0 时只考虑距离。</p>
+  <p><code>allow_unknown</code> 决定未知栅格 255 能否穿越；<code>downsample_costmap</code> 加 <code>downsampling_factor</code> 让搜索在更粗的格子上跑，速度更快，但回溯出的路径点数会成比例变少。</p>
+ </article>
+ <article class="params-card"><h3>02 · 搜索终止与目标朝向</h3>
+  <ul>
+   <li><code>max_iterations</code>：A* 总扩展次数上限，<code>&lt;= 0</code> 表示不限制。</li>
+   <li><code>max_on_approach_iterations</code>：逼近阶段额外扩展次数，<code>&lt;= 0</code> 表示不限制（一定搜到精确目标）。</li>
+   <li><code>max_planning_time</code>：单次规划总时间，<b>搜索与平滑共享</b>。搜索耗掉的时间从平滑预算里扣，平滑超时就回退为未平滑路径。</li>
+   <li><code>use_final_approach_orientation</code>：<code>false</code> 末端朝向取目标朝向（末段可能要原地转），<code>true</code> 取最后两点连线方向顺滑收尾。</li>
+  </ul>
+ </article>
+ <article class="params-card"><h3>03 · 内置平滑器</h3>
+  <p>3 点邻域松弛、端点固定，逐点反复迭代：<span class="formula-line">y_i\leftarrow y_i+w_{\mathrm{data}}(x_i-y_i)+w_{\mathrm{smooth}}(y_{i-1}+y_{i+1}-2y_i)</span>直到一整轮内所有点位移之和小于 <code>smoother.tolerance</code>。<code>w_data</code> 把点拉回原始 A* 路径，<code>w_smooth</code> 负责拉直；稳定收敛要求 <code>w_data + 2·w_smooth &lt; 2</code>。收敛后 <code>do_refinement</code> 再递归精修最多 4 轮。</p>
+ </article>
+ <article class="params-card"><h3>04 · 短路径的平滑条件</h3>
+  <p>平滑前会判断 <code>path_segments[i].end - start &gt; 10</code>，也就是一段路径<b>不足 12 个点就整段原样输出</b>，而 <code>smooth()</code> 依旧返回成功、没有任何警告。2D 规划器是 holonomic，整条路径算作一段，于是等价于"整条路径点数 ≤ 11 就不平滑"。</p>
+  <p>离目标越近、代价地图分辨率越粗，越容易命中这条规则——看到的就是八邻域 A* 原始的 45° 阶梯。</p>
+  <p>另外 5 个 <code>smoother.*</code> 参数只在 planner_server 配置阶段读取，不能用 <code>ros2 param set</code> 动态修改；其余 9 个搜索参数都支持在线重配。</p>
+ </article>
+</div>
+<div class="params-table-scroll"><table>
+<caption>SmacPlanner2D 参数（GridBased 命名空间）</caption>
+<thead><tr><th>参数</th><th>默认值</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>tolerance</td><td>0.125 m</td><td>目标容差（m）；允许以容差内的最近节点作为备用终点</td></tr>
+<tr><td>downsample_costmap</td><td>false</td><td>是否先把全局代价地图降采样再搜索</td></tr>
+<tr><td>downsampling_factor</td><td>1</td><td>降采样倍数，仅 <code>downsample_costmap: true</code> 时生效；倍数越大路径点数越少</td></tr>
+<tr><td>cost_travel_multiplier</td><td>1.0</td><td>地图代价对通行代价的放大系数 k，越大越远离膨胀层，也越易左右摆动</td></tr>
+<tr><td>allow_unknown</td><td>true</td><td>是否允许穿越未知栅格（代价 255）</td></tr>
+<tr><td>max_iterations</td><td>1000000</td><td>A* 最大扩展次数，<code>&lt;= 0</code> 表示不限制</td></tr>
+<tr><td>max_on_approach_iterations</td><td>1000</td><td>进入容差逼近模式后的额外扩展次数，<code>&lt;= 0</code> 表示不限制（一定搜到精确目标）</td></tr>
+<tr><td>use_final_approach_orientation</td><td>false</td><td><code>false</code> 用目标朝向收尾，<code>true</code> 用最后两点连线方向</td></tr>
+<tr><td>max_planning_time</td><td>2.0 s</td><td>单次规划时间预算，搜索与平滑共享；平滑超时则回退为未平滑路径</td></tr>
+<tr><td>smoother.tolerance</td><td>1e-10</td><td>平滑收敛阈值：一轮迭代内位移总和小于该值即停止</td></tr>
+<tr><td>smoother.max_iterations</td><td>1000</td><td>平滑最大迭代次数，设为 0 表示完全跳过平滑（连朝向也不再重算）</td></tr>
+<tr><td>smoother.w_data</td><td>0.2</td><td>数据项权重，越大越贴原始锯齿路径</td></tr>
+<tr><td>smoother.w_smooth</td><td>0.3</td><td>平滑项权重，越大越直，需满足 <code>w_data + 2·w_smooth &lt; 2</code></td></tr>
+<tr><td>smoother.do_refinement</td><td>true</td><td>收敛后再递归精修最多 4 轮，质量更好、多耗几毫秒</td></tr>
+</tbody></table></div>
+</section>
+<footer><span class="brand">⌁ NAV2 PLANNER LAB</span><span>用于理解算法 · 不连接 ROS · 不发送地图数据</span><a href="https://api.nav2.org/nav2-humble/html/md_nav2_smac_planner_README.html" target="_blank" rel="noreferrer">Nav2 官方资料 ↗</a></footer>
+</main></body></html>

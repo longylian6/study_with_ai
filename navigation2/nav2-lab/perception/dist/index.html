@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>感知与 Costmap · NAV LAB</title>
+<meta name="description" content="逐步观察 Nav2 代价地图的更新流水线、线程协作、六种 Layer 和三种 Filter。">
+<link rel="stylesheet" href="style.css">
+<script defer src="engine.js"></script><script defer src="lessons.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header><a href="../../index.html#/overview" target="_top">⌁ NAV LAB / 感知</a><a href="#framework">框架与源码 ↓</a></header>
+<main>
+<div class="intro"><span class="eyebrow">PERCEPTION / COSTMAP 2D</span><h1>把观测，变成<span>可导航的地图。</span></h1><p>先看一次更新怎样完成，再拆开线程、Layer 与 Filter。每一步都能停下来，对照栅格里的变化。</p></div>
+<nav class="views" id="views" aria-label="感知教学视角">
+<button data-view="pipeline" aria-pressed="true">01 更新流水线</button><button data-view="threads" aria-pressed="false">02 线程协作</button><button data-view="layers" aria-pressed="false">03 Layer 插件 <small>6</small></button><button data-view="filters" aria-pressed="false">04 Filter 插件 <small>3</small></button>
+</nav>
+<section class="lesson-intro"><div><span id="lessonTag" class="eyebrow"></span><h2 id="lessonTitle"></h2><p id="lessonSummary"></p></div><div id="io" class="io"></div></section>
+<nav id="plugins" class="plugins" aria-label="选择插件" hidden></nav>
+<section id="architecture" class="architecture" aria-label="代价地图总体数据流水线">
+<div class="graph-head"><b>先看数据怎么走</b><span>异步输入 → 周期更新 → 地图与规则输出 · 下方展开 footprint 变化</span></div>
+<div class="graph-scroll"><svg viewBox="0 0 1040 256" role="img" aria-label="地图与传感器分别缓存，地图线程先计算边界再合层，filter 在最终地图执行，供规划控制读取">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7b99bd"/></marker></defs>
+<rect x="366" y="26" width="352" height="162" rx="8" fill="#f0f5fc" stroke="#b5c9e4" stroke-dasharray="5 3"/>
+<g fill="none" stroke="#9bb0cc" stroke-width="1.6" marker-end="url(#arrow)">
+<path d="M146 47H182"/><path d="M146 107H182"/><path d="M146 167H182"/><path d="M146 227H700V167H738"/>
+<path d="M326 47H350V107H380"/><path d="M326 107H380"/><path d="M326 167H350V107"/>
+<path d="M526 107H558"/><path d="M704 107H738"/>
+<path d="M811 130V145"/><path d="M884 167H899V120H914"/>
+</g>
+<g font-family="Inter, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" text-anchor="middle">
+<g fill="#f6f9fd" stroke="#d4deec"><rect x="8" y="26" width="138" height="42" rx="6"/><rect x="8" y="86" width="138" height="42" rx="6"/><rect x="8" y="146" width="138" height="42" rx="6"/><rect x="8" y="206" width="138" height="42" rx="6"/></g>
+<g fill="#50617a"><text x="77" y="52">Map / map_updates</text><text x="77" y="112">Scan / PointCloud2</text><text x="77" y="172">TF / Robot Pose</text><text x="77" y="232">FilterInfo + Mask</text></g>
+<g fill="#eaf2fb" stroke="#c4d6ec"><rect x="182" y="26" width="144" height="42" rx="6"/><rect x="182" y="86" width="144" height="42" rx="6"/><rect x="182" y="146" width="144" height="42" rx="6"/></g>
+<g fill="#315b8a"><text x="254" y="52">回调 → 静态地图缓存</text><text x="254" y="112">回调 → ObservationBuffer</text><text x="254" y="172">TF Buffer / 坐标变换</text></g>
+<text x="542" y="48" fill="#53769f">map_update_thread_ · 按 update_frequency 唤醒</text>
+<g fill="#fff" stroke="#a6bfe0"><rect x="380" y="80" width="146" height="54" rx="6"/><rect x="558" y="80" width="146" height="54" rx="6"/></g>
+<g fill="#2457a7"><text x="453" y="101">① 全部 updateBounds</text><text x="453" y="120" font-size="10">读观测 / 并集 / 扩大边界</text><text x="631" y="101">② reset → updateCosts</text><text x="631" y="120" font-size="10">按 plugins 顺序合成 layers</text></g>
+<text x="542" y="167" fill="#70869f" font-size="11">先完成第一遍，再开始第二遍 · master mutex 保护地图</text>
+<rect x="738" y="80" width="146" height="50" rx="6" fill="#eaf2fb" stroke="#a6bfe0"/><text x="811" y="101" fill="#2457a7">primary → combined</text><text x="811" y="119" fill="#70869f" font-size="10">无 filters 时直接写 combined</text>
+<rect x="738" y="145" width="146" height="43" rx="6" fill="#f2edf9" stroke="#c9b8df"/><text x="811" y="171" fill="#77569d">filters → 地图 / 消息</text>
+<rect x="914" y="80" width="118" height="50" rx="6" fill="#eaf4ee" stroke="#bdd8c8"/><text x="973" y="101" fill="#34735a">Planner / Controller</text><text x="973" y="119" fill="#70869f" font-size="10">直接读 combined</text>
+</g>
+</svg></div><p>有 filter 时，消费者读取经过 filter 的 combined；SpeedLimit / Bool 另由消息送到控制器或业务节点。下方把地图更新的一次执行拆成可观察步骤。</p>
+<div class="footprint-flow" aria-labelledby="footprintTitle">
+<div class="graph-head"><b id="footprintTitle">Footprint 变化之后，谁在什么时候做什么？</b><span>每个 Costmap2DROS 独立执行 · 从机器人坐标系轮廓到规划 / 控制</span></div>
+<div class="graph-scroll"><svg viewBox="0 0 1100 350" role="img" aria-label="footprint 更新调用链：输入后立即保存并 padding，重算内外切半径并通知插件；膨胀层标记全图重算；下一轮更新重建地图并发布足迹；消费者随后读取">
+<defs><marker id="fpArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#7b99bd"/></marker></defs>
+<g font-family="Inter, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" text-anchor="middle">
+<rect x="8" y="36" width="1084" height="126" rx="8" fill="#f0f5fc" stroke="#b5c9e4"/>
+<rect x="8" y="196" width="1084" height="144" rx="8" fill="#f0f7f3" stroke="#bdd8c8"/>
+<text x="550" y="22" fill="#53769f">A · 参数 / 订阅回调上下文：立即更新几何与重算标记（还没有重建地图）</text>
+<text x="550" y="184" fill="#34735a">B · 下一轮 map_update_thread_：取得 TF 位姿后更新地图；消费者按各自节奏读取</text>
+<g fill="none" stroke="#9bb0cc" stroke-width="1.6" marker-end="url(#fpArrow)"><path d="M204 98H230"/><path d="M430 98H456"/><path d="M656 98H682"/><path d="M882 98H908"/><path d="M998 146V168H20V262H36"/><path d="M236 262H268"/><path d="M468 262H500"/><path d="M700 262H732"/><path d="M900 262H932"/></g>
+<g fill="#fff" stroke="#b5c9e4"><rect x="24" y="57" width="180" height="88" rx="6"/><rect x="230" y="57" width="200" height="88" rx="6"/><rect x="456" y="57" width="200" height="88" rx="6"/><rect x="682" y="57" width="200" height="88" rx="6"/><rect x="908" y="57" width="168" height="88" rx="6"/></g>
+<g fill="#2457a7"><text x="114" y="80">① 输入新轮廓</text><text x="330" y="80">② setRobotFootprint</text><text x="556" y="80">③ LayeredCostmap</text><text x="782" y="80">④ InflationLayer</text><text x="992" y="80">⑤ 等待更新周期</text></g>
+<g fill="#50617a" font-size="11"><text x="114" y="103">footprint 参数 / Polygon 话题</text><text x="114" y="124">padding / radius 参数也可进入</text><text x="330" y="103">保存 unpadded → 应用 padding</text><text x="330" y="124">把 padded 传给 setFootprint</text><text x="556" y="103">重算内切 / 外接半径</text><text x="556" y="124">通知所有 plugins / filters</text><text x="782" y="103">更新内切半径与代价缓存</text><text x="782" y="124">need_reinflation_ = true</text><text x="992" y="103">不在回调内重建栅格</text><text x="992" y="124">不直接触发重规划</text></g>
+<g fill="#fff" stroke="#bdd8c8"><rect x="36" y="220" width="200" height="88" rx="6"/><rect x="268" y="220" width="200" height="88" rx="6"/><rect x="500" y="220" width="200" height="88" rx="6"/><rect x="732" y="220" width="168" height="88" rx="6"/><rect x="932" y="220" width="144" height="88" rx="6"/></g>
+<g fill="#34735a"><text x="136" y="243">⑥ 全部 updateBounds</text><text x="368" y="243">⑦ reset → updateCosts</text><text x="600" y="243">⑧ 完成本轮 updateMap</text><text x="816" y="243">⑨ 消费者读取</text><text x="1004" y="243">⑩ 后续行为</text></g>
+<g fill="#50617a" font-size="11"><text x="136" y="266">清理层使用新 footprint 边界</text><text x="136" y="287">Inflation 扩展为整张地图</text><text x="368" y="266">重置窗口 → 按层重新合成</text><text x="368" y="287">重新膨胀 → copy / filters</text><text x="600" y="266">新轮廓变换到 global_frame</text><text x="600" y="287">发布 published_footprint</text><text x="816" y="266">规划 / 控制读地图与轮廓</text><text x="816" y="287">行为节点接收已发布轮廓</text><text x="1004" y="266">重规划由 BT / 请求触发</text><text x="1004" y="287">控制按新碰撞结果决策</text></g>
+<text x="550" y="329" fill="#70869f" font-size="10">栅格更新与 footprint 消息发布不是跨实例的原子切换；costmap 消息另按 publish_frequency 发布</text>
+</g></svg></div>
+<div class="footprint-details">
+<article><h3>1 / 输入与立即执行</h3><p><code>footprint</code> 话题是 <code>geometry_msgs/Polygon</code>，没有 Header；点应已在机器人基座坐标系中，回调不替你做 TF 转换。修改 <code>footprint</code> 字符串参数也会走同一条设置链。</p><p><code>setRobotFootprint()</code> 保存原始轮廓，复制后施加 <code>footprint_padding</code>，再调用 <code>LayeredCostmap::setFootprint()</code>。修改 padding 会从原始轮廓重新计算，避免叠加；修改 <code>robot_radius</code> 仅在 <code>use_radius_</code> 模式下生成圆形轮廓。</p><p>LayeredCostmap 重算原点到轮廓的最小 / 最大距离，保存内切与外接半径，然后逐个调用 layers 和 filters 的 <code>onFootprintChanged()</code>。这是通知接口，具体操作取决于插件；并非每层都清空或重建。</p></article>
+<article><h3>2 / 膨胀层与下一轮地图</h3><p>InflationLayer 更新内切半径，调用 <code>computeCaches()</code> 重算距离对应的代价，设置 <code>need_reinflation_ = true</code>。即使新旧轮廓相同，当前设置链也会通知膨胀层。</p><p>下一轮 <code>updateBounds()</code> 把公共边界扩至全图，随后清除标记；框架将窗口裁剪到当前地图范围，重置并重新合层，旧膨胀因而可以消失。启用的障碍清理层按新轮廓清理覆盖区；这不等于清空所有障碍或 STVL 的三维体素。</p><p><code>inflation_radius</code> 与 <code>cost_scaling_factor</code> 保持原配置。膨胀基于障碍距离与内切半径，不是按完整多边形做形态学膨胀；若 inflation_radius 小于新内切半径，代码记录错误，但不会替你调大。</p></article>
+<article><h3>3 / 输出何时可见</h3><p>成功取得机器人位姿并完成地图更新后，Costmap2DROS 将 padded footprint 变换到该实例的 <code>global_frame</code>，发布 <code>PolygonStamped</code> 到 <code>published_footprint</code>。它跟随地图更新周期，costmap 消息则另按发布周期发送。</p><p>Planner / Controller 通常直接读取进程内地图与 footprint。Behavior Server 通过 FootprintSubscriber 接收已发布轮廓，碰撞检查取最新数据时再变回机器人坐标系；中间存在消息与调度延迟。</p><p>global 与 local 是两个独立实例：通常需要分别更新 <code>global_costmap/footprint</code> 和 <code>local_costmap/footprint</code>（实际名称受 namespace / remap 影响）。只更新 local 不会同步 global；话题更新也不会改写 footprint 参数值或 YAML。</p></article>
+<article><h3>4 / 本工作区主配置的实际影响</h3><p><code>qilin_nav2_params.yaml</code> 使用 <b>SmacPlanner2D</b>：搜索用中心栅格代价与膨胀区判碰，间接受新内切半径影响；不会按新多边形逐姿态检查四角。Hybrid / Lattice 则在每次 createPlan 时重新设置轮廓碰撞检查器。</p><p><b>MPPI CostCritic</b> 已开启 <code>consider_footprint: true</code>，需要完整轮廓判碰时读取最新 footprint；<b>RPP</b> 与 <b>RotationShim</b> 的碰撞预测也读取当前轮廓。变大后可能让候选轨迹不可行，后续由控制器与 BT 按执行结果处理。</p><p>更新本身不取消当前目标、不直接停止机器人、不重置控制器，也不立即重算已有路径。后续规划请求 / BT 重规划才生成新路径；显式调用路径有效性检查服务时，会使用当前 global footprint（多边形模式）。</p></article>
+</div>
+<details><summary>源码定位：沿调用链核对</summary><p><code>nav2_costmap_2d/src/costmap_2d_ros.cpp</code>：订阅入口、setRobotFootprint、dynamicParametersCallback、updateMap；<code>src/layered_costmap.cpp</code>：setFootprint、updateMap；<code>plugins/inflation_layer.cpp</code>：onFootprintChanged、updateBounds、computeCaches。</p><p><code>nav2_smac_planner/src/smac_planner_2d.cpp</code> 与 <code>collision_checker.cpp</code>；<code>nav2_mppi_controller/src/critics/cost_critic.cpp</code>；<code>nav2_regulated_pure_pursuit_controller/src/regulated_pure_pursuit_controller.cpp</code>；<code>nav2_costmap_2d/src/footprint_subscriber.cpp</code>。以上依据本地 navigation2 d8fb17f 工作树；配置说明对应主 YAML，不代表已确认运行时选择。</p></details>
+</div>
+
+</section>
+<section id="threadView" hidden>
+<div class="note"><b>到底有几个线程？</b><p>每个 Costmap2DROS 显式管理 <b>2 个工作线程</b>：观测 executor 与地图更新。默认 TF listener 通常另带 1 个 spin 线程；宿主 executor、规划 / 控制与 DDS 线程另计。global / local costmap 是两个实例，各自有更新和观测线程，因此整个进程没有统一固定的线程总数。</p></div>
+<div class="swim-scroll"><div id="swimlanes" class="swimlanes"></div></div>
+<p class="caption">点击任一事件查看线程职责。列表示依赖顺序，不是严格对齐的真实时间；两次更新之间可能收到零帧、一帧或多帧观测。</p>
+<div id="threadDetail" class="thread-detail" aria-live="polite"></div>
+<div class="handoff"><span>回调写缓存 <code>lock</code></span><i>→</i><span>地图线程读观测 <code>lock</code></span><i>→</i><span>合成地图 <code>master mutex</code></span><i>→</i><span>消费者读取 / 消息输出</span></div>
+</section>
+<section id="simulation">
+<div class="experiment-head"><b id="experimentTitle">一次更新 / 可逐步观察</b><span>24 × 16 教学栅格 · 本地计算</span></div>
+<div id="steps" class="steps" aria-label="选择算法步骤"></div>
+<div class="workspace">
+<div class="visual"><div id="map" class="map"></div><div class="legend"><span><i style="--c:#f4f7fb"></i>0 空闲</span><span><i style="--c:#9ec5ee"></i>1～252 梯度</span><span><i style="--c:#edb76c"></i>253 内切区</span><span><i style="--c:#c65a61"></i>254 障碍</span><span><i style="--c:#c8cfda"></i>255 未知</span><span><i style="--c:#258b76"></i>传感器 / 机器人</span></div><div id="extraVisual"></div></div>
+<aside><span id="stageNumber" class="eyebrow"></span><h3 id="stageTitle"></h3><p id="stageText"></p><div id="metrics" class="metrics" aria-live="polite"></div><div id="controls" class="controls"></div></aside>
+</div>
+<div class="transport"><button id="play" class="primary">播放</button><button id="back" aria-label="上一步">←</button><button id="next">单步 →</button><button id="reset">重置</button><label>步骤 <input id="timeline" aria-label="步骤时间线" type="range" min="0" max="10" value="0"><output id="position"></output></label></div>
+<p id="demoLimit" class="caption"></p>
+</section>
+<section id="pluginDetail" hidden>
+<div class="explain-grid"><article><span class="eyebrow">ALGORITHM</span><h2>每步在做什么</h2><ol id="algorithm"></ol><div id="formula" class="formula"></div></article><article><span class="eyebrow">EXECUTION</span><h2>线程与数据怎么交接</h2><p id="pluginThread"></p><div id="pluginDataflow" class="handoff vertical"></div></article></div>
+<h2>参数与作用</h2><div class="table-scroll"><table><thead><tr><th>参数 / 字段</th><th>含义 / 单位</th><th>影响</th></tr></thead><tbody id="params"></tbody></table></div><p id="source" class="source"></p>
+</section>
+<section id="framework">
+<div class="section-head"><span class="eyebrow">UNDER THE HOOD</span><h2 id="frameworkTitle">两遍遍历，一张最终地图</h2></div>
+<div class="framework-grid">
+<article><h3>Layer 是一个接口，不是一条线程</h3><p><code>pluginlib</code> 按 <code>plugins</code> 顺序加载类；<code>initialize → onInitialize</code> 建立缓存与订阅。生命周期 <code>activate / deactivate / reset</code> 管理启停与重置。</p><p>第一遍对所有插件执行 <code>updateBounds</code>，再对所有 filters 执行它，求本轮更新窗口的并集；第二遍按插件顺序执行 <code>updateCosts</code>。不是一个插件的两个方法执行完再轮到下一个。</p><p>Obstacle / Voxel / Range 可在 bounds 阶段更新自己的数据；Static / Obstacle 有独立层地图；Denoise / Inflation 主要处理前序合成结果。Layer 不要求每个插件都保留一整张地图。</p></article>
+<article><h3>脏窗口为什么要先重置</h3><p><code>updateBounds</code> 只能扩大公共边界；坐标转换后得到 <code>[x0,xn) × [y0,yn)</code>。合成目标的这个窗口先恢复默认值，再从层缓存重建，窗口外保留。</p><p>只在 master 上不断取最大值，会让移动障碍和旧膨胀永远残留。清除需要重新构建窗口；这与 Obstacle 自己的 raytrace 清除是不同层面的操作。</p><p>rolling_window 随机器人移动原点、移位数据、清空新进入区域；update_frequency 决定计算周期，publish_frequency 决定消息发布节奏。提高发布频率不会增加传感器信息。</p></article>
+<article><h3>Filter 也继承 Layer，执行在合层之后</h3><div class="mini-flow"><span>layers</span><i>→</i><span>primary</span><i>→ copy</i><span>combined</span><i>→</i><span>filters</span></div><p>有 filters 时，插件先写 <code>primary_costmap_</code>，把窗口复制到 <code>combined_costmap_</code> 再处理 filters。结果不回写 primary；无 filters 时直接在 combined 合层。</p><p><code>CostmapFilter</code> 用 <code>initializeFilter</code> 订阅 FilterInfo；回调取得 mask 话题，再缓存 mask。<code>updateBounds</code> 保存位姿，<code>updateCosts → process</code> 执行具体规则。Keepout 还覆写 bounds 报告掩膜变化。</p></article>
+<article><h3>两个输入话题，三种输出</h3><div class="mini-flow"><span>FilterInfo Server</span><i>→</i><span>type / base / multiplier / mask topic</span></div><div class="mini-flow"><span>Mask Map Server</span><i>→</i><span>OccupancyGrid 区域掩膜</span></div><p>Keepout 在最终地图叠加区域代价；Speed 发布 <code>SpeedLimit</code>，Controller Server 接收并调用各控制器的 <code>setSpeedLimit</code>；Binary 发布 <code>Bool</code> 供业务订阅。</p><p>这两个 server 是输入提供者，不是 filter 内部线程。掩膜代表规则区域，不是实时传感器观测；filter 的含义也不同于点云预处理。</p></article>
+</div>
+<div class="explain-grid"><article><h3>global / local：同框架，不同实例</h3><p>全局地图常用 <code>map</code> 坐标系与 Static → Obstacle → Inflation，服务全局规划。局部地图常用 <code>odom</code> 与 rolling window、Obstacle / Voxel → Inflation，服务局部控制。它们各自独立接收数据和更新，不是全局地图发布完，局部才复制一份。</p></article><article><h3>缓存寿命不等于障碍寿命</h3><p><code>observation_persistence</code> 决定观测保留时间；<code>expected_update_rate</code> 用于判断观测是否新鲜。观测过期不代表旧格自动清零。没有 clearing 射线覆盖的障碍可以留在本层，需新观测清除或 reset / 清图服务处理。</p></article></div>
+<details><summary>对照源码的调用顺序与配置示例</summary><div class="code-grid"><pre><code>Costmap2DROS::on_configure()
+  pluginlib: plugins → filters
+  executor_thread_: callback_group_
+Costmap2DROS::on_activate()
+  map_update_thread_: mapUpdateLoop()
+
+mapUpdateLoop(update_frequency)
+  updateMap(): getRobotPose(TF)
+    LayeredCostmap::updateMap()
+      lock master mutex
+      rolling: updateOrigin()
+      layers[*].updateBounds()
+      filters[*].updateBounds()
+      world bounds → cell window
+      reset(window)
+      layers[*].updateCosts()
+      if filters: copy → filters[*].updateCosts()
+  if publish due: publishCostmap()
+  rate.sleep()</code></pre><pre><code># 教学配置：名称需对应 plugin 类型
+plugins: [static_layer, obstacle_layer,
+          denoise_layer, inflation_layer]
+filters: [keepout_filter, speed_filter]
+static_layer:
+  plugin: nav2_costmap_2d::StaticLayer
+obstacle_layer:
+  plugin: nav2_costmap_2d::ObstacleLayer
+  observation_sources: scan
+  scan:
+    topic: scan
+    data_type: LaserScan
+    marking: true
+    clearing: true
+denoise_layer:
+  plugin: nav2_costmap_2d::DenoiseLayer
+inflation_layer:
+  plugin: nav2_costmap_2d::InflationLayer
+keepout_filter:
+  plugin: nav2_costmap_2d::KeepoutFilter
+  filter_info_topic: keepout_info
+speed_filter:
+  plugin: nav2_costmap_2d::SpeedFilter
+  filter_info_topic: speed_info
+# 两种 mask 由各自的 server 提供</code></pre></div></details>
+<p class="source">依据本地 navigation2（基线 1f46d1e）中的 <code>costmap_2d_ros.cpp</code>、<code>layered_costmap.cpp</code> 与 <code>costmap_plugins.xml</code>。这里覆盖本地注册的 6 个 layer / 3 个 filter；其它版本的插件与线程实现可能不同。<a href="https://docs.nav2.org/jazzy/configuration_and_development/configuration_guide/core_servers/costmap_2d/" target="_blank" rel="noreferrer">官方 Costmap 文档 ↗</a> · <a href="https://github.com/ros-navigation/navigation2/blob/main/nav2_costmap_2d/src/layered_costmap.cpp" target="_blank" rel="noreferrer">上游框架源码 ↗</a></p>
+</section>
+<footer>教学模拟 · 不连接 ROS · 可离线打开</footer>
+</main>
+</body></html>

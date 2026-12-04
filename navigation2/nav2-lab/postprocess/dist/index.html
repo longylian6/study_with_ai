@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>速度后处理 · NAV LAB</title><link rel="stylesheet" href="../../vendor/katex/katex.min.css"><link rel="stylesheet" href="../../controller/dist/style.css"><link rel="stylesheet" href="style.css"><script defer src="../../vendor/katex/katex.min.js"></script><script defer src="pipeline.js"></script><script defer src="lessons.js"></script><script defer src="app.js"></script></head><body><header><a href="../../index.html#/overview" target="_top">⌁ NAV LAB / 速度后处理</a><a href="#wiring">话题连接 ↓</a></header><main>
+<div class="intro"><h1>速度后处理</h1><p>沿指令链查看：平滑、近障处理，以及底盘最终执行。</p></div>
+<nav id="pipeline" aria-label="按顺序选择 pipeline 阶段"></nav>
+<section class="workspace"><div class="controls" id="controls">
+<label>演示场景<select id="scenario"><option value="obstacle">3 s 时出现障碍</option><option value="normal">正常速度阶跃</option><option value="timeout">4 s 后上游断流</option><option value="disconnect">3 s 后最终话题断流</option></select></label>
+<label>碰撞处理<select id="action"><option value="stop">Stop</option><option value="slowdown">Slowdown</option><option value="approach">Approach</option></select></label>
+<label>期望速度<input id="speed" type="range" min=".1" max="1.2" step=".05" value=".7"><output id="speedValue"></output></label>
+<label>线加速度上限<input id="accel" type="range" min=".1" max="1.5" step=".1" value=".5"><output id="accelValue"></output></label>
+<label>线减速度幅值<input id="decel" type="range" min=".1" max="2" step=".1" value="1"><output id="decelValue"></output></label>
+<label>发布死区<input id="deadband" type="range" min="0" max=".2" step=".01" value="0"><output id="deadbandValue"></output></label>
+<label>障碍距离<input id="distance" type="range" min=".2" max="2" step=".05" value=".4"><output id="distanceValue"></output></label>
+<label>区域观测点数<input id="points" type="range" min="0" max="10" step="1" value="5"><output id="pointsValue"></output></label>
+</div><div class="visual"><div class="panel-head"><b>01 · 各级速度随时间变化</b><span>速度目标，不是实际车速</span></div><canvas id="chart" width="960" height="500" role="img" aria-label="输入速度、平滑速度、碰撞处理和底盘目标的时序曲线"></canvas><div class="legend"><span><i style="--c:#94a3b8"></i>输入命令</span><span><i style="--c:#527cc6"></i>平滑输出</span><span><i style="--c:#c55353"></i>Monitor 输出</span><span><i style="--c:#1e8064"></i>底盘目标</span></div><div class="scrubber"><label>时间 <input id="time" type="range" min="0" max="160" value="75"><output id="timeValue"></output></label></div></div><aside><div class="panel-head"><b>02 · 当前时刻</b></div><div id="metrics" class="metrics" aria-live="polite"></div><div id="zone"></div><p id="instant" class="instant"></p></aside></section>
+<section class="stage-detail"><h2 id="stageTitle"></h2><p id="stageText"></p><div id="stageFormula" class="math"></div><div id="stageCards" class="cards"></div><h2>参数与作用</h2><div class="table-scroll"><table><thead><tr><th>参数</th><th>含义 / 取值</th><th>作用</th></tr></thead><tbody id="params"></tbody></table></div><p id="source" class="source"></p></section>
+<section id="wiring"><h2>话题连接与执行顺序</h2><div class="cards"><article class="card"><h3>仓库默认 Nav2 接线</h3><p>Controller / Behavior → <code>cmd_vel_nav</code> → Velocity Smoother → <code>cmd_vel</code> → 底盘。</p><p>本地 navigation_launch.py 未自动启动、串入 Collision Monitor。</p></article><article class="card"><h3>串入 Collision Monitor 后</h3><p>Controller / Behavior → <code>cmd_vel_nav</code> → Smoother → <code>cmd_vel_smoothed</code> → Monitor → <code>cmd_vel</code> → 底盘。</p><p>Monitor 放在 smoother 后面，让停止指令直接进入底盘，避免被再次平滑成缓慢减速。</p></article></div><pre><code># Smoother：修改 launch 中原来的输出 remapping
+remappings=[('cmd_vel', 'cmd_vel_nav'),
+            ('cmd_vel_smoothed', 'cmd_vel_smoothed')]
+
+# Collision Monitor：输入连接 smoother 输出
+collision_monitor:
+  ros__parameters:
+    cmd_vel_in_topic: cmd_vel_smoothed
+    cmd_vel_out_topic: cmd_vel</code></pre><p class="source">此处为话题接线片段；Monitor 的 lifecycle 启动、观测源和区域需另行配置。</p></section>
+<details><summary>演示参数与简化</summary><p>20 Hz、速度上限 0.8 m/s、OPEN_LOOP；输入超时 1 s、底盘超时 0.5 s。Stop 区 0.6 m、Slowdown 区 1.0 m，阈值 max_points=3，减速比例 0.3。Approach 使用直线点障碍与半径 0.2 m 足迹估算 TTC，目标时间 2 s。障碍在 3 s 出现后保持指定相对距离，不模拟机器人或障碍的实际移动。</p><p>这里只模拟纵向速度；源码中的三轴增量同比缩放、CLOSED_LOOP 的 odom 反馈和足迹前向模拟在对应阶段解释。</p></details>
+<footer>NAV LAB · 速度后处理<span>来源 → 平滑 → 近障处理 → 底盘</span></footer></main></body></html>

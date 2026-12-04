@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f3f5f9">
+<title>NAV LAB · 导航算法可视化笔记</title>
+<meta name="description" content="用可交互的可视化推演学习移动机器人导航：底盘运动学、传感器、感知与代价地图、全局路径规划、局部控制与速度后处理。">
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<aside class="rail">
+  <a class="brand" href="#/overview"><span class="brandmark">⌁</span><span>NAV <b>LAB</b></span></a>
+  <nav id="sections" aria-label="版块导航"></nav>
+  <div class="rail-foot">
+    <span>协作仓库</span>
+    <a href="https://github.com/congleetea/nav2-lab" target="_blank" rel="noreferrer">nav2-lab ↗</a>
+  </div>
+</aside>
+
+<main id="main">
+
+  <section class="panel active" data-section="overview">
+    <div class="hero">
+      <div>
+        <h1>把导航链路<span>拆开看。</span></h1>
+        <p>底盘运动学、传感器、感知与代价地图、路径规划、局部控制与速度后处理。</p>
+      </div>
+    </div>
+
+    <div class="flow-card">
+      <div class="flow-head"><b>系统数据流</b><span>上面是决策链，下面是执行与反馈链</span></div>
+      <div class="flow-line">
+        <span class="flow-label">决策</span>
+        <div class="node">地图 / 传感器</div><i>→</i>
+        <button class="node link" data-go="perception">感知 / 全局代价地图</button><i>→</i>
+        <div class="node link" data-go="planner">全局路径</div><i>→</i>
+        <button class="node link" data-go="perception">局部代价地图</button><i>→</i>
+        <div class="node link" data-go="controller">局部控制</div><i>→</i>
+        <div class="node link" data-go="postprocess">速度后处理</div><i>→</i>
+        <div class="node">cmd_vel</div>
+      </div>
+      <div class="flow-line">
+        <span class="flow-label">执行</span>
+        <div class="node link" data-go="chassis">底盘逆解</div><i>→</i>
+        <div class="node">驱动 / 转向电机</div><i>→</i>
+        <div class="node">编码器 / joint_states</div><i>→</i>
+        <div class="node link" data-go="chassis">底盘正解</div><i>→</i>
+        <div class="node">odom + TF</div><i>→</i>
+        <div class="node">定位回灌</div>
+      </div>
+    </div>
+
+    <p class="flow-note">传感器也独立输入局部代价地图；全局 / 局部 costmap 各自按周期更新，分别供规划器 / 控制器读取。</p>
+    <div class="card-grid">
+      <article class="card" data-go="chassis">
+        <span class="card-index">01</span>
+        <h2>底盘运动学</h2>
+        <p>差分、阿克曼、麦克纳姆轮、四轮四转：由底盘速度求轮速，由车轮反馈求底盘速度与里程计。</p>
+        <span class="card-tag ready">可交互</span>
+      </article>
+      <article class="card" data-go="sensors" tabindex="0" role="link"><span class="card-index">02</span><h2>传感器</h2><p>七类传感器的测量原理与常见问题；从原始点云到导航观测，逐步拆解点云预处理与使用诊断。</p><span class="card-tag ready">图文讲解</span></article>
+      <article class="card" data-go="perception" tabindex="0" role="link" aria-label="打开感知与代价地图实验室">
+        <span class="card-index">03</span>
+        <h2>感知</h2>
+        <p>从传感器观测到 Costmap：逐步查看更新流水线与线程协作，拆解 Static、Obstacle、Voxel 等六个 Layer 和三个 Filter。</p>
+        <span class="card-tag ready">可交互</span>
+      </article>
+      <article class="card" data-go="planner">
+        <span class="card-index">04</span>
+        <h2>全局路径</h2>
+        <p>NavFn Dijkstra / A*、Theta*、Smac 2D、Hybrid-A*、State Lattice 六种搜索方式的逐步动画与代价解读。</p>
+        <span class="card-tag ready">可交互</span>
+      </article>
+      <article class="card" data-go="controller">
+        <span class="card-index">05</span>
+        <h2>局部控制</h2>
+        <p>DWB、MPPI、MPC、RPP、Graceful 与 Rotation Shim：从采样评分、几何追踪到旋转交接，逐步查看速度指令的计算。</p>
+        <span class="card-tag ready">可交互</span>
+      </article>
+      <article class="card" data-go="postprocess">
+        <span class="card-index">06</span>
+        <h2>速度后处理</h2>
+        <p>Velocity Smoother → Collision Monitor → 底盘：沿话题链查看速度平滑、近障减速与超时停车。</p>
+        <span class="card-tag ready">可交互</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="panel panel-frame" data-section="chassis">
+    <iframe data-src="chassis/dist/index.html" title="底盘运动学实验室" loading="lazy"></iframe>
+  </section>
+
+  <section class="panel panel-frame" data-section="sensors">
+    <iframe data-src="sensors/dist/index.html" title="传感器与点云预处理" loading="lazy"></iframe>
+  </section>
+
+  <section class="panel panel-frame" data-section="perception">
+    <iframe data-src="perception/dist/index.html" title="感知与代价地图实验室" loading="lazy"></iframe>
+  </section>
+
+  <section class="panel panel-frame" data-section="planner">
+    <iframe data-src="planner/dist/index.html" title="全局规划实验室" loading="lazy"></iframe>
+  </section>
+
+  <section class="panel panel-frame" data-section="controller">
+    <iframe data-src="controller/dist/index.html" title="局部控制实验室" loading="lazy"></iframe>
+  </section>
+
+  <section class="panel panel-frame" data-section="postprocess">
+    <iframe data-src="postprocess/dist/index.html" title="速度后处理实验室" loading="lazy"></iframe>
+  </section>
+
+</main>
+</body>
+</html>
