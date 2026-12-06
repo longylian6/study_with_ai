@@ -132,6 +132,12 @@
     .concept-table th:last-child { width:34%; }
     .concept-table[aria-label="ROS 2 常用 QoS 配置"] th:first-child { width:18%; }
     .concept-table[aria-label="Fibonacci Action 底层接口"] th:first-child { width:12%; }
+    .concept-table[aria-label="回调组类型与使用规则"] th:first-child { width:22%; }
+    .concept-table[aria-label="回调组类型与使用规则"] th:last-child { width:38%; }
+    .concept-table[aria-label="执行器类型"] th:first-child { width:24%; }
+    .concept-table[aria-label="执行器类型"] th:nth-child(2) { width:26%; }
+    .concept-table[aria-label="执行器类型"] th:nth-child(3) { width:20%; }
+    .concept-table[aria-label="执行器类型"] th:last-child { width:30%; }
     .concept-tf { padding:9px 10px; background:#f5f9fa; border-radius:4px; font:12px/1.8 ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
     .package-reference pre { margin:8px 0; padding:10px 12px; background:#f5f9fa; border:1px solid var(--line); border-radius:4px; white-space:pre-wrap; overflow-wrap:anywhere; }
     .package-reference pre code { padding:0; background:none; }
@@ -1977,7 +1983,27 @@ string error_msg
   </section>
 </div>
 <div class="concept-overview package-reference" id="nav2-util-introduction" hidden><div class="overview-tabs package-tabs" id="nav2-util-tabs" role="tablist" aria-label="nav2_util 模块" hidden><button id="nav2-util-topology-tab" role="tab" aria-selected="false" aria-controls="nav2-util-topology" tabindex="-1">拓扑分层</button><button id="nav2-util-overview-tab" role="tab" aria-selected="true" aria-controls="nav2-util-overview" tabindex="0">模块概览</button><button id="nav2-util-parse-tab" role="tab" aria-selected="false" aria-controls="nav2-util-parse" tabindex="-1">解析与字符串</button><button id="nav2-util-geometry-tab" role="tab" aria-selected="false" aria-controls="nav2-util-geometry" tabindex="-1">几何与路径</button><button id="nav2-util-grid-tab" role="tab" aria-selected="false" aria-controls="nav2-util-grid" tabindex="-1">地图与栅格</button><button id="nav2-util-robot-tab" role="tab" aria-selected="false" aria-controls="nav2-util-robot" tabindex="-1">位姿与里程计</button><button id="nav2-util-lifecycle-tab" role="tab" aria-selected="false" aria-controls="nav2-util-lifecycle" tabindex="-1">生命周期与参数</button><button id="nav2-util-velocity-tab" role="tab" aria-selected="false" aria-controls="nav2-util-velocity" tabindex="-1">速度与计时</button></div><section id="nav2-util-topology" role="tabpanel" aria-labelledby="nav2-util-topology-tab" tabindex="0" hidden><h2>文件拓扑分层</h2><p>根据包内 C++ <code>#include</code> 关系生成，共 20 个逻辑文件单元、5 条直接依赖边。箭头方向为使用方 → 被依赖方；同名头文件与源文件合并，测试代码不纳入。</p><p>第 0 层是没有包内依赖的基础文件；依赖其他文件的模块放在更下层。直接边保留，点击节点会跨层高亮它的依赖及依赖它的文件。</p><div><button type="button" id="nav2-util-topology-fit">适应画布</button> <button type="button" id="nav2-util-topology-clear">清除选择</button></div><p>滚轮缩放 · 拖动平移 · <span style="color:#0f766e">绿色：选中</span> · <span style="color:#2563eb">蓝色：依赖</span> · <span style="color:#d97706">橙色：被依赖</span></p><canvas id="nav2-util-topology-canvas" style="display:block;width:100%;height:560px;border:1px solid #dce6ec;border-radius:8px;touch-action:none" aria-label="nav2_util 文件依赖有向图和拓扑分层"></canvas><p id="nav2-util-topology-selection" aria-live="polite"></p><label>选择文件 <select id="nav2-util-topology-select"><option value="">未选择</option></select></label> <button type="button" id="nav2-util-topology-source">查看选中文件源码</button></section><section id="nav2-util-overview" role="tabpanel" aria-labelledby="nav2-util-overview-tab" tabindex="0"><h2>Nav2 可复用的通用工具箱</h2><p><code>nav2_util</code> 汇集从具体导航模块抽取出来的通用实现：几何与路径计算、Costmap 栅格操作、TF 与位姿查询、里程计平滑、生命周期服务调用、参数处理，以及 Twist/TwistStamped 速度消息兼容。规划器、控制器、行为和地图相关组件可以复用这些能力，避免重复实现基础逻辑。</p><p><strong>仓库内直接依赖 3 个：</strong><a href="#nav2_common">nav2_common</a> 提供构建规则；<a href="#nav2_msgs">nav2_msgs</a> 提供 Nav2 消息类型；<a href="#nav2_ros_common">nav2_ros_common</a> 提供 ROS 2 公共封装。按仓库依赖图统计，间接 package 依赖为 0 个（不计 ROS 2 外部依赖）。</p><h3>模块</h3><p>每个模块一个选项卡；文件卡片默认折叠，展开可看功能、包内直接依赖和源码入口。头文件与同名实现文件合并介绍。</p><div class="concept-grid"><button type="button" class="pill" data-nav2-util-tab="parse">解析与字符串</button><button type="button" class="pill" data-nav2-util-tab="geometry">几何与路径</button><button type="button" class="pill" data-nav2-util-tab="grid">地图与栅格</button><button type="button" class="pill" data-nav2-util-tab="robot">位姿与里程计</button><button type="button" class="pill" data-nav2-util-tab="lifecycle">生命周期与参数</button><button type="button" class="pill" data-nav2-util-tab="velocity">速度与计时</button></div></section><section id="nav2-util-parse" role="tabpanel" aria-labelledby="nav2-util-parse-tab" tabindex="0" hidden><h2>解析与字符串</h2><p>将文本配置转成可用数据结构，并提供通用字符串处理。</p><details class="interface-card" data-interface="array_parser"><summary><code>array_parser.hpp/.cpp</code><span>解析嵌套数组字符串</span></summary><dl class="interface-fields"><dt>作用</dt><dd>将参数中的字符串解析为二维浮点数组，并通过 error_return 返回格式错误信息。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/array_parser.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/array_parser.hpp">include/nav2_util/array_parser.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/array_parser.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/array_parser.cpp">src/array_parser.cpp · 源码</a></p></details><details class="interface-card" data-interface="string_utils"><summary><code>string_utils.hpp/.cpp</code><span>字符串拆分</span></summary><dl class="interface-fields"><dt>作用</dt><dd>提供按指定分隔符拆分字符串的 Tokens 工具，供参数解析和配置处理复用。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/string_utils.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/string_utils.hpp">include/nav2_util/string_utils.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/string_utils.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/string_utils.cpp">src/string_utils.cpp · 源码</a></p></details></section><section id="nav2-util-geometry" role="tabpanel" aria-labelledby="nav2-util-geometry-tab" tabindex="0" hidden><h2>几何与路径</h2><p>为路径跟踪、路径处理与平滑算法提供小型几何函数。</p><details class="interface-card" data-interface="geometry_utils"><summary><code>geometry_utils.hpp</code><span>几何计算基础</span></summary><dl class="interface-fields"><dt>作用</dt><dd>提供角度与四元数处理、欧氏距离、位姿比较和通用最小值查找等内联几何工具。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/geometry_utils.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/geometry_utils.hpp">include/nav2_util/geometry_utils.hpp · 源码</a></p></details><details class="interface-card" data-interface="controller_utils"><summary><code>controller_utils.hpp/.cpp</code><span>控制器几何辅助</span></summary><dl class="interface-fields"><dt>作用</dt><dd>提供圆弧与线段交点、线性插值和前视点计算，帮助路径跟踪控制器确定局部目标点。</dd><dt>包内直接依赖</dt><dd>依赖 <code>geometry_utils.hpp</code>。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/controller_utils.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/controller_utils.hpp">include/nav2_util/controller_utils.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/controller_utils.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/controller_utils.cpp">src/controller_utils.cpp · 源码</a></p></details><details class="interface-card" data-interface="path_utils"><summary><code>path_utils.hpp/.cpp</code><span>路径查找与整理</span></summary><dl class="interface-fields"><dt>作用</dt><dd>提供路径约束搜索、路径更新判断、目标坐标系变换和路径裁剪等操作。</dd><dt>包内直接依赖</dt><dd>依赖 <code>geometry_utils.hpp</code>。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/path_utils.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/path_utils.hpp">include/nav2_util/path_utils.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/path_utils.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/path_utils.cpp">src/path_utils.cpp · 源码</a></p></details><details class="interface-card" data-interface="smoother_utils"><summary><code>smoother_utils.hpp</code><span>路径方向与朝向辅助</span></summary><dl class="interface-fields"><dt>作用</dt><dd>识别路径中的前进、倒车等方向段，并为路径姿态生成近似朝向，供路径平滑器复用。</dd><dt>包内直接依赖</dt><dd>依赖 <code>geometry_utils.hpp</code>。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/smoother_utils.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/smoother_utils.hpp">include/nav2_util/smoother_utils.hpp · 源码</a></p></details></section><section id="nav2-util-grid" role="tabpanel" aria-labelledby="nav2-util-grid-tab" tabindex="0" hidden><h2>地图与栅格</h2><p>围绕 Costmap 和 OccupancyGrid 提供坐标、取值、直线遍历与射线工具。</p><details class="interface-card" data-interface="costmap"><summary><code>costmap.hpp/.cpp</code><span>Costmap 访问与坐标转换</span></summary><dl class="interface-fields"><dt>作用</dt><dd>封装代价地图访问、OccupancyGrid 与 Costmap 数据转换以及世界坐标到栅格索引的常用操作。</dd><dt>包内直接依赖</dt><dd>依赖 <code>geometry_utils.hpp</code>。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/costmap.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/costmap.hpp">include/nav2_util/costmap.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/costmap.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/costmap.cpp">src/costmap.cpp · 源码</a></p></details><details class="interface-card" data-interface="occ_grid_utils"><summary><code>occ_grid_utils.hpp</code><span>占据栅格坐标换算</span></summary><dl class="interface-fields"><dt>作用</dt><dd>提供 worldToMap 与 mapToWorld 等内联函数，在世界坐标和二维栅格坐标之间转换。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/occ_grid_utils.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/occ_grid_utils.hpp">include/nav2_util/occ_grid_utils.hpp · 源码</a></p></details><details class="interface-card" data-interface="occ_grid_values"><summary><code>occ_grid_values.hpp</code><span>占据栅格取值约定</span></summary><dl class="interface-fields"><dt>作用</dt><dd>集中定义 OccupancyGrid 中未知、空闲、致命障碍等栅格值常量，避免调用方散落使用数字。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/occ_grid_values.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/occ_grid_values.hpp">include/nav2_util/occ_grid_values.hpp · 源码</a></p></details><details class="interface-card" data-interface="line_iterator"><summary><code>line_iterator.hpp</code><span>栅格直线迭代</span></summary><dl class="interface-fields"><dt>作用</dt><dd>按离散直线逐格遍历二维栅格坐标，常用于地图线段检查和栅格算法。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/line_iterator.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/line_iterator.hpp">include/nav2_util/line_iterator.hpp · 源码</a></p></details><details class="interface-card" data-interface="raytrace_line_2d"><summary><code>raytrace_line_2d.hpp</code><span>二维射线与 Bresenham 遍历</span></summary><dl class="interface-fields"><dt>作用</dt><dd>使用 Bresenham 直线算法访问射线经过的栅格，可指定起终点及最短长度。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/raytrace_line_2d.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/raytrace_line_2d.hpp">include/nav2_util/raytrace_line_2d.hpp · 源码</a></p></details></section><section id="nav2-util-robot" role="tabpanel" aria-labelledby="nav2-util-robot-tab" tabindex="0" hidden><h2>位姿与里程计</h2><p>封装机器人当前位姿和 TF 查询，并平滑里程计速度。</p><details class="interface-card" data-interface="robot_utils"><summary><code>robot_utils.hpp/.cpp</code><span>机器人位姿与 TF 查询</span></summary><dl class="interface-fields"><dt>作用</dt><dd>封装 TF 查询、过期变换检查、位姿转换与当前机器人位姿获取，减少调用方重复处理异常和时间戳。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/robot_utils.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/robot_utils.hpp">include/nav2_util/robot_utils.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/robot_utils.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/robot_utils.cpp">src/robot_utils.cpp · 源码</a></p></details><details class="interface-card" data-interface="odometry_utils"><summary><code>odometry_utils.hpp/.cpp</code><span>里程计速度平滑</span></summary><dl class="interface-fields"><dt>作用</dt><dd>OdomSmoother 接收里程计数据并在时间窗口内平滑速度，支持读取 Twist 与 TwistStamped。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/odometry_utils.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/odometry_utils.hpp">include/nav2_util/odometry_utils.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/odometry_utils.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/odometry_utils.cpp">src/odometry_utils.cpp · 源码</a></p></details><details class="interface-card" data-interface="base_footprint_publisher"><summary><code>base_footprint_publisher.hpp/.cpp</code><span>base_footprint TF 发布</span></summary><dl class="interface-fields"><dt>作用</dt><dd>根据机器人底盘位姿发布 base_footprint 相关变换，为使用二维底盘坐标系的组件提供统一 TF。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/base_footprint_publisher.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/base_footprint_publisher.hpp">src/base_footprint_publisher.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/base_footprint_publisher.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/base_footprint_publisher.cpp">src/base_footprint_publisher.cpp · 源码</a></p></details></section><section id="nav2-util-lifecycle" role="tabpanel" aria-labelledby="nav2-util-lifecycle-tab" tabindex="0" hidden><h2>生命周期与参数</h2><p>封装 Lifecycle 服务调用、命令行启动与参数更新管理。</p><details class="interface-card" data-interface="lifecycle_service_client"><summary><code>lifecycle_service_client.hpp/.cpp</code><span>生命周期服务客户端</span></summary><dl class="interface-fields"><dt>作用</dt><dd>封装 Lifecycle 节点的 get_state 与 change_state 服务，提供状态查询、状态切换和服务等待。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/lifecycle_service_client.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/lifecycle_service_client.hpp">include/nav2_util/lifecycle_service_client.hpp · 源码</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/lifecycle_service_client.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/lifecycle_service_client.cpp">src/lifecycle_service_client.cpp · 源码</a></p></details><details class="interface-card" data-interface="lifecycle_bringup_commandline"><summary><code>lifecycle_bringup_commandline.cpp</code><span>命令行生命周期启动</span></summary><dl class="interface-fields"><dt>作用</dt><dd>提供独立命令行程序，通过生命周期服务客户端按顺序配置并激活给定节点。</dd><dt>包内直接依赖</dt><dd>依赖 <code>lifecycle_service_client.hpp/.cpp</code>。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/src/lifecycle_bringup_commandline.cpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/src/lifecycle_bringup_commandline.cpp">src/lifecycle_bringup_commandline.cpp · 源码</a></p></details><details class="interface-card" data-interface="parameter_handler"><summary><code>parameter_handler.hpp</code><span>参数声明与动态更新</span></summary><dl class="interface-fields"><dt>作用</dt><dd>将参数结构体与 ROS 参数服务器关联，统一声明、读取、更新回调和线程互斥处理。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/parameter_handler.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/parameter_handler.hpp">include/nav2_util/parameter_handler.hpp · 源码</a></p></details></section><section id="nav2-util-velocity" role="tabpanel" aria-labelledby="nav2-util-velocity-tab" tabindex="0" hidden><h2>速度与计时</h2><p>兼容两类速度消息，并提供轻量级执行耗时测量。</p><details class="interface-card" data-interface="twist_publisher"><summary><code>twist_publisher.hpp</code><span>速度命令发布适配</span></summary><dl class="interface-fields"><dt>作用</dt><dd>按 enable_stamped_cmd_vel 参数发布 geometry_msgs/Twist 或 TwistStamped，同时沿用配置的话题名。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/twist_publisher.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/twist_publisher.hpp">include/nav2_util/twist_publisher.hpp · 源码</a></p></details><details class="interface-card" data-interface="twist_subscriber"><summary><code>twist_subscriber.hpp</code><span>速度命令订阅适配</span></summary><dl class="interface-fields"><dt>作用</dt><dd>根据 enable_stamped_cmd_vel 订阅 Twist 或 TwistStamped，并向调用方提供统一的速度读取接口。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/twist_subscriber.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/twist_subscriber.hpp">include/nav2_util/twist_subscriber.hpp · 源码</a></p></details><details class="interface-card" data-interface="execution_timer"><summary><code>execution_timer.hpp</code><span>执行时间测量</span></summary><dl class="interface-fields"><dt>作用</dt><dd>使用稳态时钟记录 start 与 end，提供纳秒及秒为单位的代码段耗时。</dd><dt>包内直接依赖</dt><dd>无本包内直接依赖。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_util/include/nav2_util/execution_timer.hpp" aria-haspopup="dialog" title="在页面中查看 nav2_util/include/nav2_util/execution_timer.hpp">include/nav2_util/execution_timer.hpp · 源码</a></p></details></section></div>
-<div class="concept-overview package-reference" id="ros-common-introduction" hidden><section id="ros-common-basics" role="tabpanel" aria-labelledby="ros-common-basics-tab" tabindex="0" hidden><h2>ROS 2 基础</h2><p>这里介绍阅读 nav2_ros_common 前需要了解的 ROS 2 概念。当前包含 QoS 和 Action；Lifecycle、Executor 等内容将在后续补充。</p><details class="interface-card"><summary><code>QoS</code><span>发布者与订阅者的通信规则</span></summary><dl class="interface-fields"><dt>它解决什么问题</dt><dd>QoS（Quality of Service）规定消息怎样传输和保留。发布者与订阅者的策略需要兼容，否则即使 Topic 名称和消息类型相同，也可能无法建立通信。</dd><dt>Reliability</dt><dd><code>Reliable</code> 尽力保证消息送达，适合地图、规划结果等重要数据；<code>Best Effort</code> 允许丢失少量消息，适合频率高、下一帧很快到来的传感器数据。</dd><dt>Durability</dt><dd><code>Volatile</code> 只接收订阅建立后的新消息；<code>Transient Local</code> 允许新订阅者取得发布者保留的历史消息，常用于地图等需要“后加入也能立即获得”的数据。</dd><dt>History 与 Depth</dt><dd><code>Keep Last</code> 只保留最近若干条消息，<code>depth</code> 指定队列长度。队列过小可能覆盖尚未处理的消息，过大会增加内存占用和延迟。</dd></dl><h4>ROS 2 常用 QoS 配置</h4><table class="concept-table" aria-label="ROS 2 常用 QoS 配置"><thead><tr><th scope="col">QoS Profile</th><th scope="col">用途</th><th scope="col">Reliability</th><th scope="col">Durability</th><th scope="col">History (Depth)</th></tr></thead><tbody><tr><td><code>Default QoS</code></td><td>默认 Topic</td><td><code>Reliable</code></td><td><code>Volatile</code></td><td><code>Keep Last (10)</code></td></tr><tr><td><code>Sensor Data QoS</code></td><td>传感器数据</td><td><code>Best Effort</code></td><td><code>Volatile</code></td><td><code>Keep Last (5)</code></td></tr><tr><td><code>Services QoS</code></td><td>Service</td><td><code>Reliable</code></td><td><code>Volatile</code></td><td><code>Keep Last (10)</code></td></tr><tr><td><code>Parameters QoS</code></td><td>参数</td><td><code>Reliable</code></td><td><code>Volatile</code></td><td><code>Keep Last (1000)</code></td></tr></tbody></table><p class="concept-example">这些是 ROS 2 的常用预设。实际通信还要求发布端与订阅端的策略兼容；使用 System Default 时，具体值由底层中间件决定。</p></details><details class="interface-card" id="ros2-action-card"><summary><code>Action</code><span>有反馈、可取消的长时间任务</span></summary><p>Action 适合导航、机械臂运动等需要较长时间完成的任务。Client 发送 <code>Goal</code>，Server 在执行过程中发布 <code>Feedback</code>，结束时返回一次 <code>Result</code>；Client 还可以请求取消。</p><h4>示例：action_tutorials_interfaces/action/Fibonacci</h4><pre><code># Goal：要计算的阶数
+<div class="concept-overview package-reference" id="ros-common-introduction" hidden><section id="ros-common-basics" role="tabpanel" aria-labelledby="ros-common-basics-tab" tabindex="0" hidden><h2>ROS 2 基础</h2><p>这里介绍阅读 nav2_ros_common 前需要了解的 ROS 2 概念。当前包含 QoS、Callback Group、Executor 和 Action；Lifecycle 等内容将在后续补充。</p><details class="interface-card"><summary><code>QoS</code><span>发布者与订阅者的通信规则</span></summary><dl class="interface-fields"><dt>它解决什么问题</dt><dd>QoS（Quality of Service）规定消息怎样传输和保留。发布者与订阅者的策略需要兼容，否则即使 Topic 名称和消息类型相同，也可能无法建立通信。</dd><dt>Reliability</dt><dd><code>Reliable</code> 尽力保证消息送达，适合地图、规划结果等重要数据；<code>Best Effort</code> 允许丢失少量消息，适合频率高、下一帧很快到来的传感器数据。</dd><dt>Durability</dt><dd><code>Volatile</code> 只接收订阅建立后的新消息；<code>Transient Local</code> 允许新订阅者取得发布者保留的历史消息，常用于地图等需要“后加入也能立即获得”的数据。</dd><dt>History 与 Depth</dt><dd><code>Keep Last</code> 只保留最近若干条消息，<code>depth</code> 指定队列长度。队列过小可能覆盖尚未处理的消息，过大会增加内存占用和延迟。</dd></dl><h4>ROS 2 常用 QoS 配置</h4><table class="concept-table" aria-label="ROS 2 常用 QoS 配置"><thead><tr><th scope="col">QoS Profile</th><th scope="col">用途</th><th scope="col">Reliability</th><th scope="col">Durability</th><th scope="col">History (Depth)</th></tr></thead><tbody><tr><td><code>Default QoS</code></td><td>默认 Topic</td><td><code>Reliable</code></td><td><code>Volatile</code></td><td><code>Keep Last (10)</code></td></tr><tr><td><code>Sensor Data QoS</code></td><td>传感器数据</td><td><code>Best Effort</code></td><td><code>Volatile</code></td><td><code>Keep Last (5)</code></td></tr><tr><td><code>Services QoS</code></td><td>Service</td><td><code>Reliable</code></td><td><code>Volatile</code></td><td><code>Keep Last (10)</code></td></tr><tr><td><code>Parameters QoS</code></td><td>参数</td><td><code>Reliable</code></td><td><code>Volatile</code></td><td><code>Keep Last (1000)</code></td></tr></tbody></table><p class="concept-example">这些是 ROS 2 的常用预设。实际通信还要求发布端与订阅端的策略兼容；使用 System Default 时，具体值由底层中间件决定。</p></details><details class="interface-card" id="ros2-callback-group-card"><summary><code>Callback Group</code><span>回调的并发分组与调度</span></summary><p>Callback Group 决定哪些回调可以同时执行。它把订阅器、定时器、Service 服务端、Action 服务端等实体关联的回调归入不同组，再由 Executor 按组调度。分组本身不创建线程，只是给 Executor 的调度约束。</p><dl class="interface-fields"><dt>ROS 2 中有哪些回调</dt><dd>凡由 Executor 调度执行的用户函数都是回调：订阅回调（有消息到达时触发）、定时器回调（周期到期触发）、Service 服务端回调（收到请求时触发）、Action 服务端的目标 / 取消 / 执行回调，以及客户端侧的响应、反馈与结果回调等。它们由 Executor 触发，而不是被用户直接调用。</dd><dt>回调组的概念</dt><dd>回调组是 rclcpp 中约束回调并发的容器。把多个实体放进同一组，即可表达“这些回调相互排斥”或“这些回调允许并发”。互斥约束只作用于组内，组与组之间没有互斥关系。</dd><dt>默认回调组</dt><dd>不指定时，实体被加入节点默认的 <code>MutuallyExclusive</code> 回调组（每个节点一个默认组）。因此默认情况下，同一节点的所有订阅、定时器、服务回调都彼此串行。</dd></dl><h4>回调组类型与使用规则</h4><table class="concept-table" aria-label="回调组类型与使用规则"><thead><tr><th scope="col">类型</th><th scope="col">使用规则</th><th scope="col">典型用途</th></tr></thead><tbody><tr><td><code>MutuallyExclusive</code></td><td>组内任意两个回调不可同时执行；不同组之间无此限制。</td><td>共享可变状态、需要串行的订阅 + 定时器组合；默认类型。</td></tr><tr><td><code>Reentrant</code></td><td>组内回调可被同一组或其他组的线程同时执行。</td><td>彼此独立、无共享状态，或已自行加锁的回调。</td></tr></tbody></table><h4>如何设置回调函数的回调组</h4><pre><code>// 1. 创建回调组
+auto group = node-&gt;create_callback_group(
+  rclcpp::CallbackGroupType::MutuallyExclusive);
+
+// 2. 订阅：通过 SubscriptionOptions 指定
+rclcpp::SubscriptionOptions options;
+options.callback_group = group;
+node-&gt;create_subscription&lt;T&gt;("topic", qos, cb, options);
+
+// 3. 定时器：直接传入回调组
+node-&gt;create_wall_timer(std::chrono::seconds(1), cb, group);</code></pre><p class="concept-example">nav2_ros_common 的 <code>simple_action_server.hpp</code> 为通信执行器使用独立回调组，并用独立线程处理长任务，从而把网络回调与业务计算解耦。</p></details><details class="interface-card" id="ros2-executor-card"><summary><code>Executor</code><span>回调的调度与线程模型</span></summary><p>Executor 是 ROS 2 中实际执行回调的调度器。它轮询节点及其回调组，找出已就绪（有消息、定时器到期、有响应）的实体并调用对应回调，同时按回调组约束把工作分配到线程。</p><dl class="interface-fields"><dt>执行器的概念</dt><dd>执行器维护“就绪回调”集合，从中间件取消息、触发定时器与服务响应，并决定用多少线程、以什么顺序运行回调。回调组只是它在调度时的并发约束。</dd><dt>隐式使用执行器的地方</dt><dd>很多高层 API 内部会创建执行器：<code>rclcpp::spin(node)</code> 在内部构造一个 <code>SingleThreadedExecutor</code> 并 spin；<code>rclcpp::executors::MultiThreadedExecutor</code> 等需显式构造后 <code>add_node</code>；此外 Service / Action 客户端等待响应等场景也会用到执行器。</dd></dl><h4>执行器类型、机制、并发能力与使用场景</h4><table class="concept-table" aria-label="执行器类型"><thead><tr><th scope="col">执行器</th><th scope="col">机制</th><th scope="col">并发能力</th><th scope="col">使用场景</th></tr></thead><tbody><tr><td><code>SingleThreadedExecutor</code></td><td>单线程循环处理所有就绪回调</td><td>同时只运行一个回调</td><td>逻辑简单、顺序执行即可的节点；<code>spin()</code> 默认使用。</td></tr><tr><td><code>MultiThreadedExecutor</code></td><td>线程池（默认线程数 = 硬件并发）并行处理</td><td>不同回调组可并行，同组互斥仍串行</td><td>需要并行处理多个订阅 / 服务的节点。</td></tr><tr><td><code>StaticSingleThreadedExecutor</code></td><td>单线程，按固定分配策略调度</td><td>同时只运行一个回调</td><td>对实时性与确定性调度有要求的场景。</td></tr></tbody></table><h4>如何使用指定的执行器</h4><pre><code>rclcpp::executors::MultiThreadedExecutor executor;
+
+// 指定节点使用执行器
+executor.add_node(node);
+
+// 指定回调组使用执行器
+auto group = node-&gt;create_callback_group(
+  rclcpp::CallbackGroupType::MutuallyExclusive);
+executor.add_callback_group(group, node-&gt;get_node_base_interface());
+
+executor.spin();</code></pre><p class="concept-example"><strong>关键规则：</strong>属于不同回调组的回调，无论各自组是互斥还是可重入，组之间没有互斥约束，因此总是可以并行执行——只要当前执行器提供了多个线程。单线程执行器下，即便分属不同组也不会真正并发。</p><details id="ex-sim-details"><summary>Executor 调度仿真</summary><div class="ros-action-sim" id="ex-sim"></div></details></details><details class="interface-card" id="ros2-action-card"><summary><code>Action</code><span>有反馈、可取消的长时间任务</span></summary><p>Action 适合导航、机械臂运动等需要较长时间完成的任务。Client 发送 <code>Goal</code>，Server 在执行过程中发布 <code>Feedback</code>，结束时返回一次 <code>Result</code>；Client 还可以请求取消。</p><h4>示例：action_tutorials_interfaces/action/Fibonacci</h4><pre><code># Goal：要计算的阶数
 int32 order
 ---
 # Result：最终序列
@@ -3824,7 +3850,7 @@ int64 sum</code></pre>
         <p class="concept-source">参考：<a href="https://docs.ros.org/en/rolling/Tutorials/Beginner-Client-Libraries/Writing-A-Simple-Cpp-Service-And-Client.html" target="_blank" rel="noopener noreferrer">ROS 2 官方 C++ Service / Client 教程</a> · <a href="https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/client-libraries/Working-with-Client-Libraries/Writing-A-Simple-Cpp-Service-And-Client.rst" target="_blank" rel="noopener noreferrer">官方教程源码</a></p>`;
       byId('ros2-action-card').before(card);
       const intro = byId('ros-common-basics').querySelector(':scope > p');
-      intro.textContent = intro.textContent.replace('QoS 和 Action', 'QoS、Service 和 Action');
+      intro.textContent = intro.textContent.replace('QoS、Callback Group、Executor 和 Action', 'QoS、Callback Group、Executor、Service 和 Action');
       card.querySelector('[data-service-code="server"]').textContent = `#include <memory>
 #include "rclcpp/rclcpp.hpp"
 #include "example_interfaces/srv/add_two_ints.hpp"
@@ -4591,6 +4617,195 @@ int main(int argc, char ** argv) {
       get('reset').addEventListener('click', reset); render();
     }
     createFibonacciSimulation();
+
+    function createExecutorSimulation() {
+      const host = byId('ex-sim');
+      if (!host) return;
+      const style = document.createElement('style');
+      style.textContent = `#ex-sim .ex-gantt{margin:12px 0;padding:12px;border:1px solid #334b70;border-radius:9px;background:#101827;color:#dbeafe;overflow-x:auto}
+#ex-sim .ex-thread{display:grid;grid-template-columns:56px 1fr;gap:8px;align-items:center;margin:8px 0}
+#ex-sim .ex-thread-label{font:11px ui-monospace,monospace;color:#93c5fd;text-align:right}
+#ex-sim .ex-track{position:relative;height:32px;background:#1e293b;border:1px solid #334155;border-radius:5px;overflow:hidden}
+#ex-sim .ex-block{position:absolute;top:3px;bottom:3px;border-radius:4px;display:flex;align-items:center;justify-content:center;font:bold 10px ui-monospace,monospace;color:#0f172a;white-space:nowrap;overflow:hidden;box-sizing:border-box}
+#ex-sim .ex-block.gA{background:#38bdf8}#ex-sim .ex-block.gB{background:#34d399}#ex-sim .ex-block.gC{background:#fbbf24}
+#ex-sim .ex-block.done{opacity:.5}#ex-sim .ex-block.waiting{opacity:.3}#ex-sim .ex-block.running{outline:2px solid #fff;outline-offset:-2px}
+#ex-sim .ex-now{position:absolute;top:0;bottom:0;width:2px;background:#f87171;z-index:2;pointer-events:none}
+#ex-sim .ex-axis{position:relative;height:18px;margin-left:64px}
+#ex-sim .ex-axis i{position:absolute;transform:translateX(-50%);font:9px/1 ui-monospace,monospace;font-style:normal;color:#64748b}
+#ex-sim .ex-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#cbd5e1;margin:4px 0}
+#ex-sim .ex-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+#ex-sim .ex-legend .gA i{background:#38bdf8}#ex-sim .ex-legend .gB i{background:#34d399}#ex-sim .ex-legend .gC i{background:#fbbf24}
+#ex-sim .ex-statusline{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin:8px 0}
+#ex-sim .ex-statusline strong{color:#e2e8f0}`;
+      document.head.append(style);
+
+      const CALLBACKS = [
+        { id: 'C1', label: '订阅 /scan', ready: 0, dur: 2 },
+        { id: 'C2', label: '订阅 /odom', ready: 0, dur: 2 },
+        { id: 'C3', label: '定时器 10Hz', ready: 1, dur: 2 },
+        { id: 'C4', label: '服务 /plan', ready: 2, dur: 2 }
+      ];
+      const GROUPS = {
+        A: { name: '组A · 互斥', type: 'exclusive' },
+        B: { name: '组B · 可重入', type: 'reentrant' },
+        C: { name: '组C · 互斥', type: 'exclusive' }
+      };
+      const CASES = [
+        { key: '同组互斥 → 串行', groups: { C1: 'A', C2: 'A', C3: 'A', C4: 'A' }, threads: 2, note: '全部回调在同一个互斥组：即使有 2 个线程，同一时刻也只能运行一个回调，其余线程空闲。' },
+        { key: '不同组 → 并行（关键规则）', groups: { C1: 'A', C2: 'A', C3: 'C', C4: 'C' }, threads: 2, note: '组A 与 组C 都是互斥组，但属于不同组、组间无互斥约束，因此可以跨线程并行。' },
+        { key: '可重入组 → 并发', groups: { C1: 'B', C2: 'B', C3: 'B', C4: 'B' }, threads: 2, note: '同一可重入组内的回调允许并发执行，两条线程可同时运行同组回调。' },
+        { key: '单线程 → 串行一切', groups: { C1: 'A', C2: 'C', C3: 'B', C4: 'B' }, threads: 1, note: '即使分属不同组，单线程执行器同一时刻也只能运行一个回调。' },
+        { key: '混合调度', groups: { C1: 'A', C2: 'A', C3: 'B', C4: 'C' }, threads: 3, note: '组A 内部串行、组B 可并发、组C 独立：3 个线程同时工作时展示混合约束。' }
+      ];
+
+      const caseOptions = CASES.map(c => '<option>' + c.key + '</option>').join('');
+      const groupOptions = () => Object.keys(GROUPS).map(k => '<option value="' + k + '">' + GROUPS[k].name + '</option>').join('');
+      const callbackSelects = CALLBACKS.map(c => '<label>' + c.id + ' ' + c.label + ' <select id="ex-g-' + c.id + '">' + groupOptions() + '</select></label>').join('');
+      const legend = Object.keys(GROUPS).map(k => '<span class="g' + k + '"><i></i>' + GROUPS[k].name + '</span>').join('');
+
+      host.innerHTML = `<div class="ros-action-controls">
+          <label>案例 <select id="ex-case">${caseOptions}</select></label>
+          <label>执行器 <select id="ex-executor"><option value="1">SingleThreadedExecutor（1 线程）</option><option value="2">MultiThreadedExecutor（2 线程）</option><option value="3">MultiThreadedExecutor（3 线程）</option></select></label>
+          <button type="button" id="ex-step">下一步</button>
+          <button type="button" id="ex-run">自动运行</button>
+          <button type="button" id="ex-reset">重置</button>
+        </div>
+        <div class="ros-action-controls">${callbackSelects}</div>
+        <div class="ex-legend">${legend}</div>
+        <div class="ex-gantt" id="ex-gantt"></div>
+        <div class="ex-statusline"><span>状态：<strong id="ex-status">就绪</strong></span><span>时钟 t = <code id="ex-clock">0</code></span></div>
+        <ol id="ex-log" class="ros-action-log" aria-live="polite"></ol>
+        <p class="concept-example" id="ex-note"></p>`;
+
+      const get = id => byId(id);
+      let now = 0, maxTime = 0, playing = false, timer = 0, schedule = [], threadCount = 1;
+
+      function config() {
+        const groups = {};
+        CALLBACKS.forEach(c => groups[c.id] = get('ex-g-' + c.id).value);
+        return { threads: Number(get('ex-executor').value), groups };
+      }
+
+      function compute() {
+        const cfg = config();
+        threadCount = cfg.threads;
+        const cbs = CALLBACKS.map((c, i) => ({ ...c, index: i, group: cfg.groups[c.id] }));
+        cbs.sort((a, b) => a.ready - b.ready || a.index - b.index);
+        const threadEnd = new Array(cfg.threads).fill(0);
+        const busy = {};
+        const assignments = [];
+        const isBusy = (g, t) => GROUPS[g].type === 'exclusive' && (busy[g] || []).some(iv => iv[0] <= t && t < iv[1]);
+        const add = (g, s, e) => { (busy[g] = busy[g] || []).push([s, e]); busy[g].sort((a, b) => a[0] - b[0]); };
+        for (const cb of cbs) {
+          const cand = [cb.ready];
+          for (let t = 0; t < cfg.threads; t++) cand.push(threadEnd[t]);
+          if (GROUPS[cb.group].type === 'exclusive') (busy[cb.group] || []).forEach(iv => cand.push(iv[1]));
+          cand.sort((a, b) => a - b);
+          let placed = null;
+          for (const st of cand) {
+            if (st < cb.ready) continue;
+            if (isBusy(cb.group, st)) continue;
+            for (let t = 0; t < cfg.threads; t++) {
+              if (threadEnd[t] <= st) { placed = { start: st, thread: t }; break; }
+            }
+            if (placed) break;
+          }
+          if (placed) {
+            let wait = '';
+            if (placed.start > cb.ready) {
+              if (cfg.threads === 1) wait = '单线程串行';
+              else if (GROUPS[cb.group].type === 'exclusive' && (busy[cb.group] || []).some(iv => iv[0] <= cb.ready && cb.ready < iv[1])) wait = '同组互斥';
+              else wait = '线程全忙';
+            }
+            assignments.push({ id: cb.id, label: cb.label, group: cb.group, ready: cb.ready, start: placed.start, end: placed.start + cb.dur, thread: placed.thread, wait });
+            threadEnd[placed.thread] = placed.start + cb.dur;
+            add(cb.group, placed.start, placed.start + cb.dur);
+          }
+        }
+        schedule = assignments;
+        maxTime = assignments.reduce((m, a) => Math.max(m, a.end), 0);
+        now = 0;
+      }
+
+      function events() {
+        const ev = [];
+        CALLBACKS.forEach(c => {
+          const a = schedule.find(x => x.id === c.id);
+          ev.push({ t: c.ready, p: 0, text: c.id + '（' + c.label + '）就绪' });
+          if (a) {
+            ev.push({ t: a.start, p: 1, text: '线程 ' + (a.thread + 1) + ' 开始执行 ' + c.id + '（' + GROUPS[a.group].name + '）' + (a.wait ? '，等待原因：' + a.wait : '') });
+            ev.push({ t: a.end, p: 2, text: '线程 ' + (a.thread + 1) + ' 完成 ' + c.id });
+          }
+        });
+        ev.sort((a, b) => a.t - b.t || a.p - b.p);
+        return ev;
+      }
+
+      function render() {
+        const gantt = get('ex-gantt');
+        gantt.innerHTML = '';
+        const axis = document.createElement('div'); axis.className = 'ex-axis';
+        for (let t = 0; t <= maxTime; t++) { const i = document.createElement('i'); i.textContent = t; i.style.left = (t / maxTime * 100) + '%'; axis.append(i); }
+        gantt.append(axis);
+        for (let th = 0; th < threadCount; th++) {
+          const row = document.createElement('div'); row.className = 'ex-thread';
+          const lbl = document.createElement('div'); lbl.className = 'ex-thread-label'; lbl.textContent = '线程 ' + (th + 1);
+          const track = document.createElement('div'); track.className = 'ex-track';
+          schedule.filter(a => a.thread === th).forEach(a => {
+            const b = document.createElement('div');
+            b.className = 'ex-block g' + a.group;
+            b.style.left = (a.start / maxTime * 100) + '%';
+            b.style.width = ((a.end - a.start) / maxTime * 100) + '%';
+            b.textContent = a.id;
+            b.title = a.id + ' ' + a.label + ' · ' + GROUPS[a.group].name;
+            if (a.end <= now) b.classList.add('done');
+            else if (a.start <= now) b.classList.add('running');
+            else if (a.ready <= now) b.classList.add('waiting');
+            track.append(b);
+          });
+          const nowLine = document.createElement('div'); nowLine.className = 'ex-now'; nowLine.style.left = (now / maxTime * 100) + '%'; track.append(nowLine);
+          row.append(lbl, track); gantt.append(row);
+        }
+        const running = schedule.filter(a => a.start <= now && now < a.end);
+        const waiting = schedule.filter(a => a.ready <= now && now < a.start);
+        get('ex-status').textContent = now >= maxTime ? '完成' : (running.length ? '运行中：' + running.map(a => '线程' + (a.thread + 1) + '·' + a.id).join('，') : (waiting.length ? '等待中' : '就绪'));
+        get('ex-clock').textContent = now;
+        get('ex-run').textContent = playing ? '暂停' : '自动运行';
+        get('ex-step').disabled = now >= maxTime;
+        get('ex-run').disabled = now >= maxTime && !playing;
+        const cs = CASES.find(c => c.key === get('ex-case').value);
+        get('ex-note').textContent = cs.note + (waiting.length ? ' 当前就绪但被阻塞：' + waiting.map(a => a.id).join('、') : '');
+        const log = get('ex-log');
+        log.replaceChildren();
+        events().filter(e => e.t <= now).forEach(e => { const li = document.createElement('li'); li.textContent = 't=' + e.t + ' · ' + e.text; log.append(li); });
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function stop() { if (timer) { clearInterval(timer); timer = 0; } playing = false; }
+      function step() { if (now >= maxTime) { stop(); return; } now += 1; if (now >= maxTime) stop(); render(); }
+      function play() { if (playing) { stop(); render(); return; } if (now >= maxTime) return; playing = true; timer = setInterval(step, 700); render(); }
+      function resetPlay() { stop(); now = 0; render(); }
+      function applyCase() {
+        const cs = CASES.find(c => c.key === get('ex-case').value);
+        get('ex-executor').value = String(cs.threads);
+        CALLBACKS.forEach(c => get('ex-g-' + c.id).value = cs.groups[c.id]);
+        stop(); compute(); render();
+      }
+      function rebuild() { stop(); compute(); render(); }
+
+      get('ex-case').addEventListener('change', applyCase);
+      get('ex-executor').addEventListener('change', rebuild);
+      CALLBACKS.forEach(c => get('ex-g-' + c.id).addEventListener('change', rebuild));
+      get('ex-step').addEventListener('click', () => { stop(); step(); });
+      get('ex-run').addEventListener('click', play);
+      get('ex-reset').addEventListener('click', resetPlay);
+      byId('ex-sim-details').addEventListener('toggle', () => { if (!byId('ex-sim-details').open) stop(); });
+      byId('ros2-executor-card').addEventListener('toggle', () => { if (!byId('ros2-executor-card').open) stop(); });
+
+      compute();
+      render();
+    }
+    createExecutorSimulation();
 
     function createActionInterfaceDialog() {
       const definitions = {
