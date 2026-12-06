@@ -2060,7 +2060,39 @@ void add(const std::shared_ptr&lt;rmw_request_id_t&gt; header,
 auto server = std::make_shared&lt;nav2::ServiceServer&lt;AddTwoInts&gt;&gt;(
   "add_two_ints",   // 服务名
   node,             // rclcpp::Node / LifecycleNode 的 shared_ptr
-  &amp;add);           // 回调（也可用 std::bind 绑定成员函数）</code></pre><p class="concept-example">回调会依次收到请求头、请求与响应三个参数；节点内的 <code>create_service</code> 工厂底层即构造 <code>nav2::ServiceServer</code> 并自动设置 introspection 模式。</p></details><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/service_server.hpp" target="_blank" rel="noopener noreferrer">service_server.hpp ↗</a></p></details><details class="interface-card" data-interface="include/simple_action_server.hpp"><summary><code>simple_action_server.hpp</code><span>Action 目标执行管理</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>SimpleActionServer 管理当前目标、待处理目标、抢占请求、取消、反馈和结果，并提供执行线程及激活/停用接口。算法回调需要主动检查取消、抢占和运行状态。</dd><dt>包内直接依赖</dt><dd><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/node_thread.hpp" target="_blank" rel="noopener noreferrer">node_thread.hpp</a>、<a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/node_utils.hpp" target="_blank" rel="noopener noreferrer">node_utils.hpp</a></dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/simple_action_server.hpp" target="_blank" rel="noopener noreferrer">simple_action_server.hpp ↗</a></p></details><details class="interface-card" data-interface="include/action_client.hpp"><summary><code>action_client.hpp</code><span>Action 客户端公共类型</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>ActionClient 是 rclcpp_action::Client 的类型别名；额外的创建配置由 interface_factories 提供。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/action_client.hpp" target="_blank" rel="noopener noreferrer">action_client.hpp ↗</a></p></details></section><section id="ros-common-runtime" role="tabpanel" aria-labelledby="ros-common-runtime-tab" tabindex="0" hidden><h2>线程、时钟与工具</h2><p>为节点运行提供通用基础能力。</p><details class="interface-card" data-interface="include/node_thread.hpp"><summary><code>node_thread.hpp</code><span>后台执行器线程</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>NodeThread 管理 executor 的后台 spin 线程，并在销毁时取消 executor、等待线程退出。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/node_thread.hpp" target="_blank" rel="noopener noreferrer">node_thread.hpp ↗</a></p></details><details class="interface-card" data-interface="include/rate.hpp"><summary><code>rate.hpp</code><span>适配仿真时间的循环频率</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>nav2::Rate 根据 use_sim_time 选择 ROS 仿真时钟或 steady 单调时钟，后者避免系统时间校正影响循环周期；同样的时钟选择也用于定时器工厂。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/rate.hpp" target="_blank" rel="noopener noreferrer">rate.hpp ↗</a></p></details><details class="interface-card" data-interface="include/node_utils.hpp"><summary><code>node_utils.hpp</code><span>节点、参数与插件工具</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>包含节点命名和命名空间处理、参数声明与读取、插件类型参数查询、软实时优先级、introspection 模式及包资源路径工具。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/node_utils.hpp" target="_blank" rel="noopener noreferrer">node_utils.hpp ↗</a></p></details></section><section id="ros-common-tf" role="tabpanel" aria-labelledby="ros-common-tf-tab" tabindex="0" hidden><h2>TF 封装</h2><p>集中创建坐标变换相关对象，供节点和插件复用。</p><details class="interface-card" data-interface="include/tf2_factories.hpp"><summary><code>tf2_factories.hpp</code><span>TF 对象创建工厂</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>提供 TransformBuffer、监听器、动态/静态广播器和 MessageFilter 的别名或薄封装，以及相应工厂函数。MessageFilter 用于等待消息所需的坐标变换就绪。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/tf2_factories.hpp" target="_blank" rel="noopener noreferrer">tf2_factories.hpp ↗</a></p></details></section><section id="ros-common-validation" role="tabpanel" aria-labelledby="ros-common-validation-tab" tabindex="0" hidden><h2>消息校验</h2><p>在使用消息之前检查数据是否满足对应类型的基本约束；返回校验结果，不修复数据。</p><details class="interface-card" data-interface="include/validate_messages.hpp"><summary><code>validate_messages.hpp</code><span>ROS 消息有效性检查</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>validateMsg 重载检查数值、时间、Header、点、四元数、位姿、协方差、栅格地图、地图更新、Range 和 Nav2 Costmap 等。根据类型检查有限值、尺寸与数据长度等；validateMsgInfValid 允许有限值和正无穷，但拒绝 NaN 与负无穷；Range.range 使用此校验，以支持传感器无回波的正无穷值。此文件直接使用 nav2_msgs 的 Costmap、CostmapMetaData 与 CostmapUpdate；CostmapUpdate 校验 Header、非零尺寸及 data 长度是否等于 size_x × size_y。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/validate_messages.hpp" target="_blank" rel="noopener noreferrer">validate_messages.hpp ↗</a></p></details></section></div>
+  &amp;add);           // 回调（也可用 std::bind 绑定成员函数）</code></pre><p class="concept-example">回调会依次收到请求头、请求与响应三个参数；节点内的 <code>create_service</code> 工厂底层即构造 <code>nav2::ServiceServer</code> 并自动设置 introspection 模式。</p></details><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/service_server.hpp" target="_blank" rel="noopener noreferrer">service_server.hpp ↗</a></p></details><details class="interface-card" data-interface="include/simple_action_server.hpp"><summary><code>simple_action_server.hpp</code><span>Action 目标执行管理</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>SimpleActionServer 管理当前目标、待处理目标、抢占请求、取消、反馈和结果，并提供执行线程及激活/停用接口。算法回调需要主动检查取消、抢占和运行状态。</dd><dt>包内直接依赖</dt><dd><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/node_thread.hpp" target="_blank" rel="noopener noreferrer">node_thread.hpp</a>、<a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/node_utils.hpp" target="_blank" rel="noopener noreferrer">node_utils.hpp</a></dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/simple_action_server.hpp" target="_blank" rel="noopener noreferrer">simple_action_server.hpp ↗</a></p></details><details class="interface-card" data-interface="include/action_client.hpp"><summary><code>action_client.hpp</code><span>Action 客户端公共类型</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>ActionClient 是 rclcpp_action::Client 的类型别名；额外的创建配置由 interface_factories 提供。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/action_client.hpp" target="_blank" rel="noopener noreferrer">action_client.hpp ↗</a></p></details></section><section id="ros-common-runtime" role="tabpanel" aria-labelledby="ros-common-runtime-tab" tabindex="0" hidden><h2>线程、时钟与工具</h2><p>为节点运行提供通用基础能力。</p><details class="interface-card" data-interface="include/node_thread.hpp"><summary><code>node_thread.hpp</code><span>后台执行器线程</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>NodeThread 管理 executor 的后台 spin 线程，并在销毁时取消 executor、等待线程退出。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/node_thread.hpp" target="_blank" rel="noopener noreferrer">node_thread.hpp ↗</a></p><h4>两个构造函数</h4><p>NodeThread 把 <code>SingleThreadedExecutor</code> 和一个后台 <code>std::thread</code> 打包，在独立线程里阻塞 spin。两个构造函数唯一的差别是「spin 什么」——整个节点，还是某一个回调组：</p><pre><code>class NodeThread
+{
+public:
+  // ① NodeThread(node)：后台线程 spin 整个节点（所有回调组）
+  explicit NodeThread(
+    rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node_ptr)
+  : node_(node_ptr)
+  {
+    thread_ = std::make_unique&lt;std::thread&gt;([&amp;]() {
+      executor_.add_node(node_);            // 加入节点的全部回调组
+      executor_.spin();                      // 阻塞 spin，直到 cancel()
+      executor_.remove_node(node_);
+    });
+  }
+
+  // ② NodeThread(node, callback_group)：只 spin 指定回调组
+  NodeThread(
+    rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node_ptr,
+    rclcpp::CallbackGroup::SharedPtr callback_group)
+  : node_(node_ptr)
+  {
+    thread_ = std::make_unique&lt;std::thread&gt;([&amp;]() {
+      executor_.add_callback_group(callback_group, node_); // 只加入一个回调组
+      executor_.spin();
+      executor_.remove_callback_group(callback_group, node_);
+    });
+  }
+
+protected:
+  rclcpp::executors::SingleThreadedExecutor executor_; // 单线程执行器
+  rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node_;
+  std::unique_ptr&lt;std::thread&gt; thread_;                 // 后台线程
+};</code></pre><p class="concept-example">① 用于「一个线程驱动整个节点」；② 用于「按回调组拆分线程」——例如把通信回调组交给一个 NodeThread、把业务计算交给另一个线程，互不阻塞。析构时先 <code>executor_.cancel()</code> 打断 spin，再 <code>thread_-&gt;join()</code> 回收线程。</p><details id="nt-sim-details"><summary>NodeThread 构造仿真</summary><div class="ros-action-sim" id="nt-sim"></div></details></details><details class="interface-card" data-interface="include/rate.hpp"><summary><code>rate.hpp</code><span>适配仿真时间的循环频率</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>nav2::Rate 根据 use_sim_time 选择 ROS 仿真时钟或 steady 单调时钟，后者避免系统时间校正影响循环周期；同样的时钟选择也用于定时器工厂。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/rate.hpp" target="_blank" rel="noopener noreferrer">rate.hpp ↗</a></p></details><details class="interface-card" data-interface="include/node_utils.hpp"><summary><code>node_utils.hpp</code><span>节点、参数与插件工具</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>包含节点命名和命名空间处理、参数声明与读取、插件类型参数查询、软实时优先级、introspection 模式及包资源路径工具。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/node_utils.hpp" target="_blank" rel="noopener noreferrer">node_utils.hpp ↗</a></p></details></section><section id="ros-common-tf" role="tabpanel" aria-labelledby="ros-common-tf-tab" tabindex="0" hidden><h2>TF 封装</h2><p>集中创建坐标变换相关对象，供节点和插件复用。</p><details class="interface-card" data-interface="include/tf2_factories.hpp"><summary><code>tf2_factories.hpp</code><span>TF 对象创建工厂</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>提供 TransformBuffer、监听器、动态/静态广播器和 MessageFilter 的别名或薄封装，以及相应工厂函数。MessageFilter 用于等待消息所需的坐标变换就绪。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/tf2_factories.hpp" target="_blank" rel="noopener noreferrer">tf2_factories.hpp ↗</a></p></details></section><section id="ros-common-validation" role="tabpanel" aria-labelledby="ros-common-validation-tab" tabindex="0" hidden><h2>消息校验</h2><p>在使用消息之前检查数据是否满足对应类型的基本约束；返回校验结果，不修复数据。</p><details class="interface-card" data-interface="include/validate_messages.hpp"><summary><code>validate_messages.hpp</code><span>ROS 消息有效性检查</span></summary><dl class="interface-fields"><dt>主要功能</dt><dd>validateMsg 重载检查数值、时间、Header、点、四元数、位姿、协方差、栅格地图、地图更新、Range 和 Nav2 Costmap 等。根据类型检查有限值、尺寸与数据长度等；validateMsgInfValid 允许有限值和正无穷，但拒绝 NaN 与负无穷；Range.range 使用此校验，以支持传感器无回波的正无穷值。此文件直接使用 nav2_msgs 的 Costmap、CostmapMetaData 与 CostmapUpdate；CostmapUpdate 校验 Header、非零尺寸及 data 长度是否等于 size_x × size_y。</dd><dt>包内直接依赖</dt><dd>无；仅依赖外部头文件。</dd></dl><p class="concept-source"><a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_ros_common/include/nav2_ros_common/validate_messages.hpp" target="_blank" rel="noopener noreferrer">validate_messages.hpp ↗</a></p></details></section></div>
           <div class="concept-overview package-reference" id="nav2-voxel-grid-introduction" hidden>
             <p><strong>nav2_voxel_grid 是 Nav2 中紧凑、快速的三维体素栅格基础库。</strong>它把空间切成一个个小立方体（voxel），记录每个体素是空闲、未知还是被障碍物占用。主要使用者是 <a href="#nav2_costmap_2d">nav2_costmap_2d</a> 中的 VoxelLayer。</p>
             <p class="concept-source">分类位置：算法组 → nav2::LifecycleNode → 不带 Action Server → nav2_costmap_2d 的体素层基础库。nav2_voxel_grid 本身不是 LifecycleNode，也不是插件或 Action Server；插件类 VoxelLayer 位于 nav2_costmap_2d。<a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_voxel_grid/README.md" target="_blank" rel="noopener noreferrer">README ↗</a> · <a href="https://github.com/ros-navigation/navigation2/blob/64d5227338a6a8fef50bbae47e704cc9957e2baf/nav2_voxel_grid/package.xml" target="_blank" rel="noopener noreferrer">package.xml ↗</a></p>
@@ -3930,6 +3962,150 @@ int main(int argc, char **argv) {
     }
     createServiceBasics();
 
+    let serviceSimStyleInjected = false;
+    function buildServiceClientServerSim(prefix) {
+      const host = byId(prefix + '-sim');
+      if (!host) return;
+      if (!serviceSimStyleInjected) {
+        serviceSimStyleInjected = true;
+        const style = document.createElement('style');
+        style.textContent = `.svc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.svc-panel{border:1px solid #334b70;border-radius:9px;background:#101827;padding:12px;color:#dbeafe;transition:border-color .2s,box-shadow .2s}
+.svc-panel h5{margin:0 0 8px;font-size:13px;color:#bfdbfe}
+.svc-panel.busy{border-color:#fbbf24;box-shadow:0 0 0 2px rgba(251,191,36,.25)}
+.svc-panel.done{border-color:#34d399;box-shadow:0 0 0 2px rgba(52,211,153,.25)}
+.svc-line{display:flex;justify-content:space-between;gap:8px;font:12px ui-monospace,monospace;color:#cbd5e1;margin:5px 0}
+.svc-line code{color:#38bdf8}
+.svc-line strong{color:#e2e8f0;text-align:right}
+.svc-badge{display:inline-block;font:10px ui-monospace,monospace;padding:1px 6px;border-radius:9px;background:#334155;color:#94a3b8}
+.svc-badge.on{background:#34d399;color:#06281f}
+.svc-statusline{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin:8px 0}
+@media (max-width:720px){.svc-grid{grid-template-columns:1fr}}`;
+        document.head.append(style);
+      }
+
+      const CASES = [
+        { key: '内部 Executor + invoke', exec: 'true', method: 'invoke', group: 'default', note: '客户端自带内部 Executor 线程：invoke 阻塞等待时由内部线程 spin，无需外部 spin，适合在非 spin 上下文（主线程 / 插件）中同步调用。' },
+        { key: '外部 Executor + async_call', exec: 'false', method: 'async', group: 'default', note: 'async_call 立即返回 Future；但响应回调需要外部 Executor spin 节点才会触发，否则 Future 永不就绪。' },
+        { key: '外部 Executor + invoke（阻塞）', exec: 'false', method: 'invoke', group: 'default', note: '没有内部线程时，invoke 会临时 spin 当前节点并阻塞等待；若节点已被外部 spin，重复 spin 有风险。' },
+        { key: '服务端指定互斥回调组', exec: 'true', method: 'invoke', group: 'A', note: '服务回调放进独立的互斥回调组，与节点其它回调隔离，避免共享状态并发。' },
+        { key: '服务端指定可重入回调组', exec: 'true', method: 'invoke', group: 'B', note: '服务回调放进可重入回调组，允许同组回调并发；需确保回调线程安全。' }
+      ];
+      const SERVER_GROUPS = { default: '节点默认组', A: '组A · 互斥', B: '组B · 可重入' };
+
+      host.innerHTML = `<div class="ros-action-controls">
+          <label>案例 <select id="${prefix}-case">${CASES.map(c => '<option>' + c.key + '</option>').join('')}</select></label>
+          <label>use_internal_executor <select id="${prefix}-exec"><option value="true">true（内部线程）</option><option value="false">false（默认）</option></select></label>
+          <label>调用方式 <select id="${prefix}-method"><option value="invoke">invoke（阻塞）</option><option value="async">async_call（Future）</option></select></label>
+          <label>服务端 callback_group <select id="${prefix}-group"><option value="default">节点默认组</option><option value="A">组A · 互斥</option><option value="B">组B · 可重入</option></select></label>
+          <button type="button" id="${prefix}-send">发送 Request</button>
+          <button type="button" id="${prefix}-next" disabled>下一步</button>
+          <button type="button" id="${prefix}-run">自动演示</button>
+          <button type="button" id="${prefix}-reset">重置</button>
+        </div>
+        <div class="fib-flow"><div class="fib-flow-head"><strong>Service · Client ⇄ Server</strong><code>/add_two_ints</code></div><div class="fib-flow-scroll" tabindex="0" role="region" aria-label="Service 请求响应动画"><div class="fib-flow-channels"><div class="fib-flow-row"><div class="fib-flow-node">Client<b>Request</b></div><div class="fib-flow-track"><span class="fib-flow-label">REQUEST →</span><span class="fib-flow-packet" id="${prefix}-req-packet" aria-hidden="true">a=2, b=3</span></div><div class="fib-flow-node">Server<b>等待回调</b></div></div><div class="fib-flow-row"><div class="fib-flow-node">Client<b>Response</b></div><div class="fib-flow-track reverse"><span class="fib-flow-label">← RESPONSE</span><span class="fib-flow-packet" id="${prefix}-res-packet" aria-hidden="true">sum=5</span></div><div class="fib-flow-node">Server<b>a + b</b></div></div></div></div></div>
+        <div class="svc-grid">
+          <div class="svc-panel" id="${prefix}-client-panel"><h5>ServiceClient（nav2::ServiceClient）</h5><div class="svc-line"><span>rclcpp::Client</span><code>/add_two_ints</code></div><div class="svc-line"><span>回调组</span><strong id="${prefix}-client-group"></strong></div><div class="svc-line"><span>内部 Executor</span><strong id="${prefix}-client-exec"></strong></div><div class="svc-line"><span>调用方式</span><strong id="${prefix}-client-method"></strong></div></div>
+          <div class="svc-panel" id="${prefix}-server-panel"><h5>ServiceServer（nav2::ServiceServer）</h5><div class="svc-line"><span>rclcpp::Service</span><code>/add_two_ints</code></div><div class="svc-line"><span>回调组</span><strong id="${prefix}-server-group"></strong></div><div class="svc-line"><span>spin 方</span><strong>外部 Executor</strong></div></div>
+        </div>
+        <div class="svc-statusline"><span>状态：<strong id="${prefix}-state">就绪</strong></span></div>
+        <ol id="${prefix}-log" class="ros-action-log" aria-live="polite"></ol>
+        <p class="concept-example" id="${prefix}-note"></p>`;
+
+      const get = id => byId(id);
+      let stage = 0, timer = 0;
+
+      function cfg() {
+        return {
+          exec: get(prefix + '-exec').value === 'true',
+          method: get(prefix + '-method').value,
+          group: get(prefix + '-group').value
+        };
+      }
+      function packet(id, text) { const el = get(id); el.textContent = text; el.classList.remove('run'); void el.offsetWidth; el.classList.add('run'); }
+      function log(text) { const li = document.createElement('li'); li.textContent = text; get(prefix + '-log').append(li); get(prefix + '-log').scrollTop = get(prefix + '-log').scrollHeight; }
+      function clearBusy() { get(prefix + '-client-panel').classList.remove('busy', 'done'); get(prefix + '-server-panel').classList.remove('busy', 'done'); }
+
+      function render() {
+        const c = cfg();
+        get(prefix + '-client-group').textContent = c.exec ? '独立互斥组' : '节点默认组';
+        get(prefix + '-client-exec').innerHTML = c.exec ? '<span class="svc-badge on">✓ 内部单线程 Executor + 后台线程</span>' : '<span class="svc-badge">✗ 无内部线程</span>';
+        get(prefix + '-client-method').textContent = c.method === 'invoke' ? 'invoke（阻塞）' : 'async_call（立即返回 Future）';
+        get(prefix + '-server-group').textContent = SERVER_GROUPS[c.group];
+        const cs = CASES.find(x => x.key === get(prefix + '-case').value);
+        if (cs) get(prefix + '-note').textContent = cs.note;
+        get(prefix + '-send').disabled = stage !== 0;
+        get(prefix + '-next').disabled = stage === 0 || stage >= 4;
+        get(prefix + '-run').textContent = timer ? '暂停' : '自动演示';
+        get(prefix + '-state').textContent = stage === 0 ? '就绪：选择案例或配置后发送请求。' : stage === 1 ? 'Request 在途…' : stage === 2 ? 'Server 执行回调…' : stage === 3 ? 'Response 在途…' : '完成：Client 已取得 sum=5。';
+      }
+
+      function send() {
+        if (stage !== 0) return;
+        const c = cfg();
+        clearBusy(); stage = 1;
+        packet(prefix + '-req-packet', 'a=2, b=3');
+        log(c.method === 'invoke' ? 'Client invoke()：阻塞调用，发送 request (a=2, b=3)，等待响应' : 'Client async_call()：立即返回 Future，发送 request (a=2, b=3)');
+        render();
+      }
+      function next() {
+        const c = cfg();
+        if (stage === 1) {
+          stage = 2;
+          get(prefix + '-server-panel').classList.add('busy');
+          log('Server 收到 request，在 ' + SERVER_GROUPS[c.group] + ' 中执行回调：sum = a + b = 5');
+        } else if (stage === 2) {
+          stage = 3;
+          get(prefix + '-server-panel').classList.remove('busy');
+          packet(prefix + '-res-packet', 'sum=5');
+          log('Server 返回 response（sum=5）');
+        } else if (stage === 3) {
+          stage = 4;
+          get(prefix + '-client-panel').classList.add('done');
+          if (c.exec) log('内部 Executor 线程 spin 到响应：invoke 解除阻塞 / Future 就绪（无需外部 spin）');
+          else if (c.method === 'invoke') log('无内部线程：invoke 临时 spin 当前节点，阻塞等待后返回 sum=5（注意避免重复 spin 已被外部 spin 的节点）');
+          else log('无内部线程：async_call 的 Future 需外部 Executor spin 才能就绪；否则 Future 一直不就绪');
+        }
+        if (stage === 4) stop();
+        render();
+      }
+      function stop() { if (timer) { clearInterval(timer); timer = 0; } }
+      function run() {
+        if (timer) { stop(); render(); return; }
+        if (stage === 0) send();
+        if (stage === 4) return;
+        timer = setInterval(next, 1200);
+        render();
+      }
+      function reset() {
+        stop(); clearBusy(); stage = 0;
+        get(prefix + '-log').replaceChildren();
+        get(prefix + '-req-packet').classList.remove('run');
+        get(prefix + '-res-packet').classList.remove('run');
+        render();
+      }
+      function applyCase() {
+        const cs = CASES.find(x => x.key === get(prefix + '-case').value);
+        if (!cs) return;
+        get(prefix + '-exec').value = cs.exec;
+        get(prefix + '-method').value = cs.method;
+        get(prefix + '-group').value = cs.group;
+        reset();
+      }
+
+      get(prefix + '-case').addEventListener('change', applyCase);
+      get(prefix + '-exec').addEventListener('change', reset);
+      get(prefix + '-method').addEventListener('change', reset);
+      get(prefix + '-group').addEventListener('change', reset);
+      get(prefix + '-send').addEventListener('click', send);
+      get(prefix + '-next').addEventListener('click', () => { stop(); next(); });
+      get(prefix + '-run').addEventListener('click', run);
+      get(prefix + '-reset').addEventListener('click', reset);
+      byId(prefix + '-sim-details').addEventListener('toggle', () => { if (!byId(prefix + '-sim-details').open) stop(); });
+
+      applyCase();
+    }
+
     function expandServiceClientIntroduction() {
       const card = byId('ros-common-services').querySelector('[data-interface="include/service_client.hpp"]');
       const content = document.createElement('div');
@@ -3953,8 +4129,10 @@ int main(int argc, char **argv) {
           <li><code>stop()</code>：取消内部 Executor 正在进行的 spin；只应在构造时启用了内部 Executor 的客户端上使用。它不会取消服务端已经开始处理的请求。</li>
         </ul>
         <p class="concept-example"><strong>Executor 注意：</strong>节点已经由外部 Executor spin 时，不要用默认 false 模式调用 invoke，它会尝试再次 spin 该节点。需要在回调中同步调用时可用 true 模式，但服务端仍须有可运行的 Executor / 回调组，不能依赖被当前调用阻塞的回调。内部 Executor 也不应被多个线程同时 spin。</p>
-        <p class="concept-example"><strong>计时注意：</strong>等待服务上线的超时检查使用节点时钟，并以 1 秒为轮询间隔；仿真时钟暂停时，这个超时不保证按现实时间到期。</p>`;
+        <p class="concept-example"><strong>计时注意：</strong>等待服务上线的超时检查使用节点时钟，并以 1 秒为轮询间隔；仿真时钟暂停时，这个超时不保证按现实时间到期。</p>
+        <details id="sc-sim-details"><summary>Service 客户端 ⇄ 服务端仿真</summary><div class="ros-action-sim" id="sc-sim"></div></details>`;
       card.querySelector('.concept-source').before(content);
+      buildServiceClientServerSim('sc');
     }
     expandServiceClientIntroduction();
 
@@ -3976,8 +4154,10 @@ int main(int argc, char **argv) {
           <li><code>callback</code>：签名为 <code>(request_header, request, response)</code>；在回调内校验请求并直接填写 response，无需手动发送响应。</li>
           <li><code>callback_group</code>：可选。使用 <code>MutuallyExclusive</code> 可避免同组回调并发访问共享状态；使用 <code>Reentrant</code> 前应确保回调及其数据是线程安全的。</li>
         </ul>
-        <p class="concept-example"><strong>与 ServiceClient 配合：</strong>服务类型和名称保持一致即可；两者都采用 <code>ServicesQoS</code> 和相同的 introspection 配置方式，不需要 Nav2 专用的 .srv 定义。</p>`;
+        <p class="concept-example"><strong>与 ServiceClient 配合：</strong>服务类型和名称保持一致即可；两者都采用 <code>ServicesQoS</code> 和相同的 introspection 配置方式，不需要 Nav2 专用的 .srv 定义。</p>
+        <details id="ss-sim-details"><summary>Service 客户端 ⇄ 服务端仿真</summary><div class="ros-action-sim" id="ss-sim"></div></details>`;
       card.querySelector('.concept-source').before(content);
+      buildServiceClientServerSim('ss');
     }
     expandServiceServerIntroduction();
 
@@ -4806,6 +4986,151 @@ int main(int argc, char ** argv) {
       render();
     }
     createExecutorSimulation();
+
+    function createNodeThreadSimulation() {
+      const host = byId('nt-sim');
+      if (!host) return;
+      const style = document.createElement('style');
+      style.textContent = `#nt-sim .nt-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+#nt-sim .nt-panel{border:1px solid #334b70;border-radius:9px;background:#101827;padding:12px;color:#dbeafe}
+#nt-sim .nt-panel h5{margin:0 0 8px;font-size:13px;color:#bfdbfe}
+#nt-sim .nt-group{margin:8px 0;padding:8px;border:1px solid #334155;border-radius:7px;background:#0b1120}
+#nt-sim .nt-group.spun{border-color:#34d399;background:#06281f}
+#nt-sim .nt-group.unspun{border-color:#334155;opacity:.55}
+#nt-sim .nt-group-head{display:flex;justify-content:space-between;align-items:center;font:12px ui-monospace,monospace;color:#cbd5e1}
+#nt-sim .nt-badge{font:10px ui-monospace,monospace;padding:1px 6px;border-radius:9px}
+#nt-sim .nt-badge.on{background:#34d399;color:#06281f}
+#nt-sim .nt-badge.off{background:#334155;color:#94a3b8}
+#nt-sim .nt-cb{display:flex;justify-content:space-between;align-items:center;font:12px ui-monospace,monospace;color:#e2e8f0;margin:4px 0}
+#nt-sim .nt-pending{font:11px ui-monospace,monospace;color:#fbbf24}
+#nt-sim .nt-thread{border:1px solid #334b70;border-radius:7px;padding:10px;margin-top:8px;background:#0b1120}
+#nt-sim .nt-thread-title{font:12px ui-monospace,monospace;color:#93c5fd;margin-bottom:6px}
+#nt-sim .nt-exec{font:12px ui-monospace,monospace;color:#e2e8f0;min-height:18px}
+#nt-sim .nt-exec code{color:#38bdf8}
+#nt-sim .nt-queue{font:11px ui-monospace,monospace;color:#94a3b8;margin-top:4px;min-height:14px}
+#nt-sim .nt-hint{font:11px;color:#64748b;margin-top:6px}
+#nt-sim .nt-statusline{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin:8px 0}
+#nt-sim .nt-statusline strong{color:#e2e8f0}
+@media (max-width:640px){#nt-sim .nt-grid{grid-template-columns:1fr}}`;
+      document.head.append(style);
+
+      const CALLBACKS = [
+        { id: 'scan', label: '订阅 /scan', group: 'A' },
+        { id: 'timer', label: '定时器 10Hz', group: 'A' },
+        { id: 'odom', label: '订阅 /odom', group: 'B' },
+        { id: 'plan', label: '服务 /plan', group: 'C' }
+      ];
+      const GROUPS = { A: { name: '组A · 互斥' }, B: { name: '组B · 互斥' }, C: { name: '组C · 互斥' } };
+      const SCHEDULE = [ ['scan'], ['odom'], ['timer'], ['plan'], ['scan', 'odom'], ['plan'] ];
+      const groupOf = cb => CALLBACKS.find(c => c.id === cb).group;
+
+      host.innerHTML = `<div class="ros-action-controls">
+          <label>构造方式 <select id="nt-mode"><option value="node">① NodeThread(node) 整个节点</option><option value="group">② NodeThread(node, group) 指定回调组</option></select></label>
+          <label>回调组 <select id="nt-group"><option value="A">组A · 互斥</option><option value="B">组B · 互斥</option><option value="C">组C · 互斥</option></select></label>
+          <button type="button" id="nt-step">下一步</button>
+          <button type="button" id="nt-run">自动运行</button>
+          <button type="button" id="nt-reset">重置</button>
+        </div>
+        <div class="nt-grid">
+          <div class="nt-panel"><h5>rclcpp::Node</h5><div id="nt-node"></div></div>
+          <div class="nt-panel"><h5>NodeThread（后台线程）</h5><div class="nt-thread"><div class="nt-thread-title">SingleThreadedExecutor</div><div class="nt-exec" id="nt-exec">本步线程空闲</div><div class="nt-queue" id="nt-queue"></div><div class="nt-hint">单线程：同一时刻只处理一个回调</div></div></div>
+        </div>
+        <div class="nt-statusline"><span>时钟 t = <code id="nt-clock">0</code></span><span>spin 的组：<strong id="nt-spun"></strong></span></div>
+        <ol id="nt-log" class="ros-action-log" aria-live="polite"></ol>
+        <p class="concept-example" id="nt-note"></p>`;
+
+      const get = id => byId(id);
+      let step = 0, playing = false, timer = 0, current = null;
+      const pending = { scan: 0, timer: 0, odom: 0, plan: 0 };
+      const queue = [];
+
+      function spun() {
+        const mode = get('nt-mode').value;
+        const sel = get('nt-group').value;
+        return { A: mode === 'node' || sel === 'A', B: mode === 'node' || sel === 'B', C: mode === 'node' || sel === 'C' };
+      }
+      function label(cb) { return CALLBACKS.find(c => c.id === cb).label; }
+      function log(text) {
+        const li = document.createElement('li');
+        li.textContent = text;
+        get('nt-log').append(li);
+        get('nt-log').scrollTop = get('nt-log').scrollHeight;
+      }
+      function render() {
+        const s = spun();
+        const node = get('nt-node');
+        node.innerHTML = '';
+        ['A', 'B', 'C'].forEach(g => {
+          const box = document.createElement('div');
+          box.className = 'nt-group ' + (s[g] ? 'spun' : 'unspun');
+          const head = document.createElement('div');
+          head.className = 'nt-group-head';
+          const nm = document.createElement('span'); nm.textContent = GROUPS[g].name;
+          const bd = document.createElement('span'); bd.className = 'nt-badge ' + (s[g] ? 'on' : 'off'); bd.textContent = s[g] ? 'spin ✓' : '未 spin';
+          head.append(nm, bd);
+          box.append(head);
+          CALLBACKS.filter(c => c.group === g).forEach(c => {
+            const row = document.createElement('div');
+            row.className = 'nt-cb';
+            const lb = document.createElement('span'); lb.textContent = c.label;
+            const pd = document.createElement('span'); pd.className = 'nt-pending'; pd.textContent = pending[c.id] ? '待处理 ' + pending[c.id] : '';
+            row.append(lb, pd);
+            box.append(row);
+          });
+          node.append(box);
+        });
+        get('nt-exec').innerHTML = current ? '本步执行 <code>' + current + '</code>（' + GROUPS[groupOf(current)].name + '）' : '本步线程空闲';
+        get('nt-queue').textContent = queue.length ? '待处理队列：' + queue.join(' → ') : '待处理队列：空';
+        get('nt-spun').textContent = Object.keys(s).filter(k => s[k]).map(k => GROUPS[k].name).join('、');
+        get('nt-clock').textContent = step;
+        get('nt-run').textContent = playing ? '暂停' : '自动运行';
+        get('nt-group').disabled = get('nt-mode').value === 'node';
+        const mode = get('nt-mode').value;
+        get('nt-note').textContent = mode === 'node'
+          ? '① spin 整个节点：所有回调组的消息都被这个后台线程处理；单线程下同一时刻仍只执行一个回调。'
+          : '② 只 spin ' + GROUPS[get('nt-group').value].name + '：仅该组的回调被处理，其它组的消息会一直积压。';
+      }
+      function stepOnce() {
+        const s = spun();
+        const arrivals = SCHEDULE[step % SCHEDULE.length];
+        arrivals.forEach(cb => {
+          pending[cb]++;
+          if (s[groupOf(cb)]) { queue.push(cb); log('t=' + step + ' · ' + label(cb) + ' 到达，入队'); }
+          else { log('t=' + step + ' · ' + label(cb) + ' 到达，但 ' + GROUPS[groupOf(cb)].name + ' 未 spin，消息积压'); }
+        });
+        if (queue.length) {
+          current = queue.shift();
+          pending[current]--;
+          log('t=' + step + ' · 线程执行 ' + label(current) + '（' + GROUPS[groupOf(current)].name + '）');
+        } else {
+          current = null;
+        }
+        step++;
+        render();
+      }
+      function stop() { if (timer) { clearInterval(timer); timer = 0; } playing = false; }
+      function play() { if (playing) { stop(); render(); return; } playing = true; timer = setInterval(stepOnce, 700); render(); }
+      function reset() {
+        stop();
+        step = 0; current = null; queue.length = 0;
+        Object.keys(pending).forEach(k => pending[k] = 0);
+        get('nt-log').replaceChildren();
+        log('就绪。点击「下一步」，观察消息如何被后台线程调度。');
+        render();
+      }
+
+      get('nt-mode').addEventListener('change', reset);
+      get('nt-group').addEventListener('change', reset);
+      get('nt-step').addEventListener('click', () => { stop(); stepOnce(); });
+      get('nt-run').addEventListener('click', play);
+      get('nt-reset').addEventListener('click', reset);
+      byId('nt-sim-details').addEventListener('toggle', () => { if (!byId('nt-sim-details').open) stop(); });
+      const parentCard = document.querySelector('[data-interface="include/node_thread.hpp"]');
+      if (parentCard) parentCard.addEventListener('toggle', () => { if (!parentCard.open) stop(); });
+
+      reset();
+    }
+    createNodeThreadSimulation();
 
     function createActionInterfaceDialog() {
       const definitions = {
