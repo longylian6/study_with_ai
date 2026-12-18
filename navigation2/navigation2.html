@@ -5242,7 +5242,7 @@ geometry_msgs/Pose origin`;
     function createCostmapLesson() {
       const card = document.querySelector('[data-interface="costmap"]');
       if (!card) return;
-      card.querySelector('.interface-fields dd').textContent = 'nav2_util::Costmap 保存一份静态代价图：从 OccupancyGrid 转换取值，或载入内置测试图；支持查询元数据、导出消息及 is_free() 判断。世界坐标换算需配合 occ_grid_utils.hpp。';
+      card.querySelector('.interface-fields dd').textContent = 'nav2_util::Costmap 保存一份静态代价图：从 OccupancyGrid 转换取值，或载入内置测试图；支持查询元数据、导出消息及 is_free() 判断。世界坐标换算需配合 occ_grid_utils.hpp。这个头文件主要在 nav2_system_tests 里被用来构造测试用的 costmap（内置测试地图 + 从静态地图转换），从而驱动规划器测试。nav2_planner 和 nav2_navfn_planner 只是遗留地 include 了它，实际并未使用。';
       const lesson = document.createElement('div');
       lesson.id = 'costmap-lesson';
       lesson.innerHTML = `<style>
@@ -5987,6 +5987,95 @@ const externalAnchor=inc=>{const t=externalTargets[inc];return t?`<a href="#${t[
       createRosFileCanvas('graph',prefix,data);createRosFileCanvas('topology',prefix,data);
     }
     createCostmapPackageIntroduction();
+    function enhanceCostmap2DCard() {
+      const card = byId('costmap-package-costmap_2d');
+      const fields = card.querySelector(':scope > dl.interface-fields');
+      const heading = document.createElement('dt'); heading.textContent = '可视化仿真 · 栅格、坐标与滚动窗口';
+      const content = document.createElement('dd'); content.id = 'costmap2d-lab';
+      fields.append(heading, content);
+      content.innerHTML = `<style>
+        #costmap2d-lab{margin:8px 0 16px;font-size:13px}
+        #costmap2d-lab .c2-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+        #costmap2d-lab .c2-panel{background:#f5f8fa;border:1px solid var(--line);padding:12px;border-radius:7px;min-width:0}
+        #costmap2d-lab .c2-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+        #costmap2d-lab input{width:76px} #costmap2d-lab button,#costmap2d-lab select,#costmap2d-lab input{font:inherit;padding:5px;border:1px solid #9bafbe;border-radius:4px}
+        #costmap2d-lab button{cursor:pointer} #costmap2d-lab button:focus-visible{outline:3px solid #0891b2;outline-offset:2px}
+        #costmap2d-lab .c2-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+        #costmap2d-lab .c2-cell{min-width:0;min-height:42px;border:1px solid #b9c9d2;position:relative}
+        #costmap2d-lab .c2-selected{outline:3px solid #0891b2;outline-offset:-3px;font-weight:bold}
+        #costmap2d-lab .c2-new{border:2px dashed #b45309}
+        #costmap2d-lab .c2-memory{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+        #costmap2d-lab .c2-memory button{font-size:11px;min-width:0;padding:3px}
+        #costmap2d-lab small{display:block;font-size:10px} #costmap2d-lab output{display:block;line-height:1.8;margin:8px 0;overflow-wrap:anywhere}
+        #costmap2d-lab .c2-copy{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;max-width:250px}
+        #costmap2d-lab .c2-copy span{padding:6px;text-align:center;border:1px solid #b9c9d2}
+        @media(max-width:850px){#costmap2d-lab .c2-columns{grid-template-columns:1fr}}
+      </style>
+      <p>一张 <b>8×6 格</b>的 Costmap2D：分辨率 <b>0.5 m/格</b>，初始原点 <b>(−1, −1) m</b>。左图从下向上是 my 增大，右图按内存索引递增排列。两张图表示同一份数组，点击任意格子联动查看。</p>
+      <div class="c2-tools"><button data-c2="restart">恢复初始示例</button><label>默认值 <select data-c2="default"><option value="255">255 未知</option><option value="0">0 空闲</option></select></label><span>默认值用于重置及滚动后新进入的区域；修改它不会改写已有格子。</span></div>
+      <div class="c2-columns"><section class="c2-panel"><h4>① 二维地图 · 上方 my=5，下方 my=0</h4><div class="c2-grid" data-c2="grid" aria-label="二维代价地图"></div><p>mx：左 0 → 右 7；青框是选中格，橙色虚线是滚动后新进入的格子。</p></section><section class="c2-panel"><h4>② 一维数组 · index 从 0 到 47</h4><div class="c2-memory" data-c2="memory" aria-label="一维代价数组"></div><p>每格占 1 字节，共 48 字节。0 空闲；1～252 渐变代价；253 内切膨胀；254 障碍；255 未知。</p></section></div>
+      <output data-c2="selection" aria-live="polite"></output>
+      <div class="c2-tools"><label>写入代价 <select data-c2="cost"><option value="0">0 空闲</option><option value="100">100 渐变</option><option value="253">253 内切膨胀</option><option value="254" selected>254 障碍</option><option value="255">255 未知</option></select></label><button data-c2="write">setCost：写入选中格</button></div>
+      <h4>③ 世界坐标 ↔ 栅格坐标</h4><p><code>mapToWorld</code> 返回格子中心；<code>worldToMap</code> 查找世界点所在格子。地图左、下边界包含，右、上边界不包含。</p>
+      <div class="c2-tools"><label>wx (m) <input data-c2="wx" type="number" step="0.1" value="0.25"></label><label>wy (m) <input data-c2="wy" type="number" step="0.1" value="0.25"></label><button data-c2="locate">worldToMap：定位</button><button data-c2="boundary">试试右边界</button></div><output data-c2="world" aria-live="polite"></output>
+      <h4>④ 区域重置与窗口复制</h4><p>固定区域 <code>[2,6) × [1,4)</code>，即 mx=2～5、my=1～3，共 12 格。重置修改当前数组；复制创建另一张独立地图，保留分辨率并采用窗口左下角为原点。</p>
+      <div class="c2-tools"><button data-c2="region">resetMap：重置这 12 格</button><button data-c2="copy">copyCostmapWindow：复制这 12 格</button><button data-c2="clear">resetMaps：重置整张图</button></div><output data-c2="copy-info"></output><div class="c2-copy" data-c2="copy-grid"></div>
+      <h4>⑤ 滚动原点 · 看障碍如何保留在原来的世界位置</h4><p>输入相对当前原点的位移。源码先用 <code>int(位移 / 分辨率)</code> 向零截断，再按整格移动；不足一格的位移不会累积。重叠区域保留，移出窗口的数据丢弃，新区域写入默认值。</p>
+      <div class="c2-tools"><label>Δx (m) <input data-c2="dx" type="number" step="0.1" value="1"></label><label>Δy (m) <input data-c2="dy" type="number" step="0.1" value="0"></label><button data-c2="roll">updateOrigin：移动窗口</button></div><output data-c2="operation" aria-live="polite"></output>
+      <p>建议：选中障碍格 (4,2)，记住其世界坐标；向右滚动 1 m 后，它变为 (2,2)，世界坐标不变。然后试 Δx=−0.4 m：不足一格，原点不移动。</p>
+      <p>这是按本页源码规则编写的离线教学仿真。Costmap2D 管理数据与几何，不自动订阅传感器、不自动膨胀障碍，也不规划路径。射线遍历与凸多边形填充是它提供的其他栅格操作，本演示聚焦数组、坐标和窗口管理。</p>`;
+      const $ = name => content.querySelector('[data-c2="' + name + '"]');
+      const width=8, height=6, resolution=0.5;
+      let cells, ox, oy, selected, fresh=new Set();
+      const fmt=n=>Number(n.toFixed(3)).toString();
+      const color=v=>v===255?'#d6dee5':v===254?'#263544':v===253?'#d06a29':v===0?'#fff':'#9bd7cd';
+      function cellButton(index,memory=false){
+        const b=document.createElement('button'),v=cells[index];b.type='button';b.dataset.index=index;
+        b.className='c2-cell'+(index===selected?' c2-selected':'')+(fresh.has(index)?' c2-new':'');
+        b.style.background=color(v);b.style.color=v===254?'#fff':'#172d3b';
+        b.innerHTML=memory?`<small>[${index}]</small>${v}`:`${v}`;
+        b.setAttribute('aria-label',`格子 (${index%width},${Math.floor(index/width)})，索引 ${index}，代价 ${v}`);
+        b.setAttribute('aria-pressed',String(index===selected));return b;
+      }
+      function render(){
+        $('grid').replaceChildren();$('memory').replaceChildren();
+        for(let y=height-1;y>=0;y--)for(let x=0;x<width;x++)$('grid').append(cellButton(y*width+x));
+        for(let i=0;i<cells.length;i++)$('memory').append(cellButton(i,true));
+        const x=selected%width,y=Math.floor(selected/width);
+        $('selection').textContent=`getIndex(${x}, ${y}) = ${y} × ${width} + ${x} = ${selected}；getCost = ${cells[selected]}。indexToCells(${selected}) → (${x}, ${y})。mapToWorld → (${fmt(ox+(x+0.5)*resolution)}, ${fmt(oy+(y+0.5)*resolution)}) m。当前原点 (${fmt(ox)}, ${fmt(oy)}) m；范围 [${fmt(ox)}, ${fmt(ox+width*resolution)}) × [${fmt(oy)}, ${fmt(oy+height*resolution)}) m。`;
+      }
+      function reset(){ox=-1;oy=-1;selected=20;fresh.clear();cells=new Uint8Array(width*height);for(let y=1;y<5;y++){cells[y*width+4]=254;cells[y*width+3]=100;}for(let x=0;x<width;x++)cells[5*width+x]=255;$('default').value='255';$('cost').value='254';$('wx').value='0.25';$('wy').value='0.25';$('dx').value='1';$('dy').value='0';$('operation').textContent='初始示例已恢复。';$('world').textContent='';$('copy-info').textContent='';$('copy-grid').replaceChildren();render();}
+      function locate(){const wx=Number($('wx').value),wy=Number($('wy').value);if(!$('wx').value||!$('wy').value||!Number.isFinite(wx)||!Number.isFinite(wy)){ $('world').textContent='请输入有限的世界坐标。';return; }
+        const x=Math.floor((wx-ox)/resolution),y=Math.floor((wy-oy)/resolution);
+        if(x<0||y<0||x>=width||y>=height){$('world').textContent=`worldToMap(${wx}, ${wy}) → false：点在地图范围外，不访问数组。`;return;}
+        selected=y*width+x;$('world').textContent=`worldToMap(${wx}, ${wy}) → true；mx=floor((${wx} − ${fmt(ox)}) / 0.5)=${x}，my=${y}。`;render();
+      }
+      content.addEventListener('click',event=>{
+        const button=event.target.closest('button');if(!button)return;
+        if(button.dataset.index!==undefined){selected=Number(button.dataset.index);render();return;}
+        const action=button.dataset.c2,defaultValue=Number($('default').value);
+        if(action==='restart')return reset();
+        if(action==='locate')return locate();
+        if(action==='boundary'){$('wx').value=ox+width*resolution;$('wy').value=oy+resolution/2;return locate();}
+        if(action==='write'){cells[selected]=Number($('cost').value);$('operation').textContent=`setCost：只修改 index=${selected} 的 1 字节。`;}
+        if(action==='clear'){cells.fill(defaultValue);fresh.clear();$('operation').textContent=`resetMaps：48 格全部恢复为默认值 ${defaultValue}，尺寸、原点、分辨率不变。`;}
+        if(action==='region'){for(let y=1;y<4;y++)for(let x=2;x<6;x++)cells[y*width+x]=defaultValue;$('operation').textContent=`resetMap(2,1,6,4)：12 格恢复为 ${defaultValue}，右上界不包含。`;}
+        if(action==='copy'){
+          $('copy-grid').replaceChildren();for(let y=3;y>=1;y--)for(let x=2;x<6;x++){const span=document.createElement('span'),v=cells[y*width+x];span.textContent=v;span.style.background=color(v);span.style.color=v===254?'white':'#172d3b';$('copy-grid').append(span);}
+          $('copy-info').textContent=`独立副本：4×3 格，原点 (${fmt(ox+1)}, ${fmt(oy+0.5)}) m，分辨率 0.5 m/格。现在修改原图，副本不会跟着改变。`;
+        }
+        if(action==='roll'){
+          const dx=Number($('dx').value),dy=Number($('dy').value);if(!$('dx').value||!$('dy').value||!Number.isFinite(dx)||!Number.isFinite(dy)||Math.abs(dx)>1000||Math.abs(dy)>1000){$('operation').textContent='请输入 −1000～1000 m 范围内的有限位移。';return;}
+          const sx=Math.trunc(dx/resolution),sy=Math.trunc(dy/resolution),next=new Uint8Array(width*height).fill(defaultValue);fresh.clear();
+          for(let y=0;y<height;y++)for(let x=0;x<width;x++){const oldX=x+sx,oldY=y+sy;if(oldX>=0&&oldX<width&&oldY>=0&&oldY<height)next[y*width+x]=cells[oldY*width+oldX];else fresh.add(y*width+x);}
+          cells=next;ox+=sx*resolution;oy+=sy*resolution;$('world').textContent='';$('operation').textContent=`请求位移 (${dx}, ${dy}) m → 向零截断为 (${sx}, ${sy}) 格 → 实际位移 (${fmt(sx*resolution)}, ${fmt(sy*resolution)}) m。保留 ${48-fresh.size} 格，新区域 ${fresh.size} 格设为 ${defaultValue}。选中位置仍是同一数组索引，其世界坐标随原点改变。`;
+        }
+        render();
+      });
+      reset();
+    }
+    enhanceCostmap2DCard();
+
     function enhanceCostValuesCard() {
       const card = document.querySelector('[data-interface="costmap-package-cost_values"]');
       if (!card) return;
@@ -7217,6 +7306,7 @@ function createShimIntroduction(){
  const content={overview,parameters,controller,build},root=document.createElement('div');root.id='shim-introduction';root.className='concept-overview package-reference';root.hidden=true;
  root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="Rotation Shim 模块" hidden>${tabs.map(([id,t])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${t}</button>`).join('')}</div>`+tabs.map(([id])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${['graph','topology'].includes(id)?graph(id):content[id]}</section>`).join('');
  byId('graceful-introduction').after(root);byId('ros-common-tabs').after(byId(prefix+'-tabs'));
+ logicalFileRelationPackages.push({root, packageName:'nav2_rotation_shim_controller', prefix, nodes:data.nodes});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-shim-module]');if(b){setPackageTab(packageName,b.dataset.shimModule);return;}const a=e.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
  for(const mode of ['graph','topology'])createRosFileCanvas(mode,prefix,data);
 }
@@ -7414,6 +7504,7 @@ function createDockCoreIntroduction(){
 const root=document.createElement('div');root.id='dock-core-introduction';root.className='concept-overview package-reference';root.hidden=true;
  root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="对接接口模块" hidden>${tabs.map(([id,t])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${t}</button>`).join('')}</div>`+tabs.map(([id])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${['graph','topology'].includes(id)?graph(id):content[id]}</section>`).join('');
  byId('route-introduction').after(root);byId('ros-common-tabs').after(byId(prefix+'-tabs'));
+ logicalFileRelationPackages.push({root, packageName:'opennav_docking_core', prefix, nodes:data.nodes});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-dock-core-module]');if(b){e.preventDefault();setPackageTab(packageName,b.dataset.dockCoreModule);return;}const a=e.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
  for(const mode of ['graph','topology'])createRosFileCanvas(mode,prefix,data);
 }
@@ -7441,6 +7532,7 @@ const content={overview,foundation,filter,parameters,control,database,navigation
 const root=document.createElement('div');root.id='docking-introduction';root.className='concept-overview package-reference';root.hidden=true;
  root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="对接与脱离模块" hidden>${tabs.map(([id,t])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${t}</button>`).join('')}</div>`+tabs.map(([id])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${['graph','topology'].includes(id)?graph(id):content[id]}</section>`).join('');
  byId('dock-core-introduction').after(root);byId('ros-common-tabs').after(byId(prefix+'-tabs'));
+ logicalFileRelationPackages.push({root, packageName:'opennav_docking', prefix, nodes:data.nodes});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-docking-module]');if(b){e.preventDefault();setPackageTab(packageName,b.dataset.dockingModule);return;}const a=e.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
  for(const mode of ['graph','topology'])createRosFileCanvas(mode,prefix,data);
 }
@@ -7497,6 +7589,7 @@ const content={overview,parameters,server,entry};
 const root=document.createElement('div');root.id='following-introduction';root.className='concept-overview package-reference';root.hidden=true;
  root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="动态跟随模块" hidden>${tabs.map(([id,t])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${t}</button>`).join('')}</div>`+tabs.map(([id])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${['graph','topology'].includes(id)?graph(id):content[id]}</section>`).join('');
  byId('dock-bt-introduction').after(root);byId('ros-common-tabs').after(byId(prefix+'-tabs'));
+ logicalFileRelationPackages.push({root, packageName:'opennav_following', prefix, nodes:data.nodes});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-following-module]');if(b){e.preventDefault();setPackageTab(packageName,b.dataset.followingModule);return;}const a=e.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
  for(const mode of ['graph','topology'])createRosFileCanvas(mode,prefix,data);
 }
@@ -7549,6 +7642,7 @@ const content={overview,interfaces,errors,utilities,publishing,controller,build}
 const root=document.createElement('div');root.id='dwb-core-introduction';root.className='concept-overview package-reference';root.hidden=true;
  root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="DWB 核心模块" hidden>${tabs.map(([id,t])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${t}</button>`).join('')}</div>`+tabs.map(([id])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${['graph','topology'].includes(id)?graph(id):content[id]}</section>`).join('');
  byId('utils-2d-introduction').after(root);byId('ros-common-tabs').after(byId(prefix+'-tabs'));
+ logicalFileRelationPackages.push({root, packageName:'dwb_core', prefix, nodes:data.nodes});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-dwb-core-module]');if(b){e.preventDefault();setPackageTab(packageName,b.dataset.dwbCoreModule);return;}const a=e.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
  for(const mode of ['graph','topology'])createRosFileCanvas(mode,prefix,data);
 }
@@ -7583,6 +7677,7 @@ const graph=mode=>`<h2>${mode==='graph'?'文件相互依赖':'文件拓扑分层
 const root=document.createElement('div');root.id='critics-introduction';root.className='concept-overview package-reference';root.hidden=true;
  root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="DWB 评分模块" hidden>${tabs.map(([id,t])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${t}</button>`).join('')}</div>`+tabs.map(([id])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${['graph','topology'].includes(id)?graph(id):content[id]}</section>`).join('');
  byId('dwb-core-introduction').after(root);byId('ros-common-tabs').after(byId(prefix+'-tabs'));
+ logicalFileRelationPackages.push({root, packageName:'dwb_critics', prefix, nodes:data.nodes});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-critics-module]');if(b){e.preventDefault();setPackageTab(packageName,b.dataset.criticsModule);return;}const a=e.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
  for(const mode of ['graph','topology'])createRosFileCanvas(mode,prefix,data);
 }
@@ -7607,6 +7702,7 @@ const graph=mode=>`<h2>${mode==='graph'?'文件相互依赖':'文件拓扑分层
 const root=document.createElement('div');root.id='dwb-plugins-introduction';root.className='concept-overview package-reference';root.hidden=true;
  root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="DWB 生成器模块" hidden>${tabs.map(([id,t])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${t}</button>`).join('')}</div>`+tabs.map(([id])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${['graph','topology'].includes(id)?graph(id):content[id]}</section>`).join('');
  byId('critics-introduction').after(root);byId('ros-common-tabs').after(byId(prefix+'-tabs'));
+ logicalFileRelationPackages.push({root, packageName:'dwb_plugins', prefix, nodes:data.nodes});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-dwb-plugins-module]');if(b){e.preventDefault();setPackageTab(packageName,b.dataset.dwbPluginsModule);return;}const a=e.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
  for(const mode of ['graph','topology'])createRosFileCanvas(mode,prefix,data);
 }
@@ -7631,6 +7727,7 @@ const graph=mode=>`<h2>${mode==='graph'?'元包文件关系':'元包文件分层
 const root=document.createElement('div');root.id='dwb-meta-introduction';root.className='concept-overview package-reference';root.hidden=true;
  root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="DWB 元包模块" hidden>${tabs.map(([id,t])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${t}</button>`).join('')}</div>`+tabs.map(([id])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${['graph','topology'].includes(id)?graph(id):content[id]}</section>`).join('');
  byId('dwb-plugins-introduction').after(root);byId('ros-common-tabs').after(byId(prefix+'-tabs'));
+ logicalFileRelationPackages.push({root, packageName:'nav2_dwb_controller', prefix, nodes:data.nodes});
  root.addEventListener('click',e=>{const b=e.target.closest('[data-dwb-meta-module]');if(b){e.preventDefault();setPackageTab(packageName,b.dataset.dwbMetaModule);return;}const a=e.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
  for(const mode of ['graph','topology'])createRosFileCanvas(mode,prefix,data);
 }
@@ -7839,7 +7936,7 @@ nav2_controller:{prefix:'controller-package',views:['graph','topology','overview
           }), `无其他包内逻辑文件的直接 ${node.path.endsWith('.py') ? 'import' : 'include'} 依赖。`);
           row('包外直接依赖', external.map(({path, destination}) => anchor(destination,
             path.includes('/include/') ? path.split('/include/')[1] : path
-          )), '无；不依赖其他 navigation2 包。');
+          )), packageName === 'nav2_dwb_controller' ? '无 C++ 逻辑文件直接依赖；包级构建与运行依赖见上方说明。' : '无；不依赖其他 navigation2 包。');
           row('直接使用方', users.map(user => anchor(targetForCard(cards.get(user.id)), user.id)), `无其他包内逻辑文件的直接 ${node.path.endsWith('.py') ? 'import' : 'include'} 使用方。`);
           card.insertBefore(list, card.querySelector(':scope > .concept-source'));
         }
