@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="本地 ROS 日志文本查看器，支持多文件、时间跨度统计、时间窗口、logger 筛选、双行号、ANSI 颜色、自动换行和 Unix / UTC+8 时间切换。">
+<meta name="description" content="本地 ROS 日志文本查看器，支持多文件、时间跨度统计、时间窗口、logger 筛选、双行号、ANSI 颜色、自动换行和 Unix / 日期时间切换与 IANA 时区选择。">
 <title>ROS2 日志分析 · Log Explorer</title>
 <style>
 :root{--bg:#f6f8fb;--paper:#fff;--ink:#26354c;--muted:#7a889d;--line:#e5eaf2;--blue:#4568e8;--soft:#eef2ff;--debug:#7c3aed;--info:#087f5b;--warn:#b45309;--error:#dc2626;--fatal:#be185d;--gutter:56px;font:13px Inter,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
@@ -27,6 +27,8 @@
 @media(max-width:650px){.topbar{padding:5px 9px;gap:4px}.brand h1{font-size:13px}.topbar .btn{min-height:25px;padding:3px 6px}.workspace{padding:5px 6px 0;gap:5px}.toolbar{padding:5px 7px;gap:5px 7px}.toolbar .search{flex:1 1 100%;max-width:none}.severity-bar{gap:4px}.toolbar .setting{font-size:10px}.toolbar .text-btn{padding:2px 0}.logger-bar{padding:3px 7px;gap:4px 7px}.logger-search{max-width:115px}.logger-list{max-height:47px;padding:0 7px 4px}.logger-item{font-size:10px;padding:2px 5px;min-height:20px}.time-panel{padding:3px 7px;gap:0 8px}.time-summary{gap:7px;min-width:0;flex:1;flex-wrap:wrap}.time-summary>span{max-width:132px;font-size:9px}.time-window{grid-template-columns:1fr;gap:0}.time-control{font-size:9px;gap:6px}.time-control input{height:20px}.time-detail-content{right:3px;max-width:calc(100vw - 28px)}.file-select{padding:5px 8px}.source-heading{padding:3px 9px}}
 .toolbar .file-actions{flex-wrap:nowrap;gap:4px}.toolbar .file-actions .btn{min-height:26px;padding:3px 8px;font-size:11px}
 .source-heading{min-height:30px;padding:3px 10px;border-block:1px solid #d5ddeb;border-left:4px solid var(--source-color,var(--blue));background:#eef2ff;background:color-mix(in srgb,var(--source-color,var(--blue)) 10%,white);color:var(--source-color,var(--blue));gap:9px}.source-heading strong{flex:1;min-width:0;font-weight:650}.source-heading .source-badge{font-size:9px;font-weight:650;border:1px solid currentColor;border-radius:3px;padding:0 4px;line-height:16px;flex-shrink:0}.source-heading small{color:#62718a}
+.timezone-setting{max-width:100%}.timezone-setting select{width:200px;max-width:100%}.timezone-setting select:disabled{opacity:.45;cursor:not-allowed}
+.timezone-setting select{font-weight:700;border-color:#d97706;color:#7c2d12;background:#fff7d6}.timezone-setting option:checked{background:#ffca28!important;color:#111827!important;font-weight:900!important}
 </style>
 </head>
 <body>
@@ -38,7 +40,7 @@
       <div class="severity-bar" role="group" aria-label="选择日志等级">
         <span class="filter-label">等级</span><div id="severity-options" class="severity-options"></div><button id="severity-all" class="text-btn">全选</button><button id="severity-none" class="text-btn">全不选</button>
       </div>
-        <span class="toolbar-spacer"></span><div class="actions file-actions"><button id="choose-file" class="btn primary">打开文件</button><button id="open-paste" class="btn">粘贴日志</button><button id="example" class="btn quiet">示例</button><button id="clear" class="btn quiet" disabled>清空全部</button><input id="file-input" type="file" multiple accept=".log,.txt,text/plain" hidden></div><div class="segmented" role="group" aria-label="全局时间格式"><button id="time-unix" aria-pressed="true">Unix 时间戳</button><button id="time-utc8" aria-pressed="false">UTC+8 日期时间</button></div>
+        <span class="toolbar-spacer"></span><div class="actions file-actions"><button id="choose-file" class="btn primary">打开文件</button><button id="open-paste" class="btn">粘贴日志</button><button id="example" class="btn quiet">示例</button><button id="clear" class="btn quiet" disabled>清空全部</button><input id="file-input" type="file" multiple accept=".log,.txt,text/plain" hidden></div><div class="segmented" role="group" aria-label="全局时间格式"><button id="time-unix" aria-pressed="true">Unix 时间戳</button><button id="time-datetime" aria-pressed="false">日期时间</button></div><label class="setting timezone-setting" for="time-zone">时区 <select id="time-zone" class="field" disabled title="仅在日期时间模式下生效"><option value="Asia/Shanghai">Asia/Shanghai</option></select></label>
         <span class="divider" aria-hidden="true"></span><label class="setting" title="自动换行仅影响显示，不改变原文行号"><input id="wrap-toggle" type="checkbox" checked>自动换行</label><label class="setting" title="开启时渲染 ANSI 颜色与样式；关闭时显示可见转义码"><input id="ansi-toggle" type="checkbox" checked>ANSI 颜色</label>
         <button id="reset-filters" class="text-btn">重置筛选</button>
       </div>
@@ -76,7 +78,33 @@ const FILE_COLORS = ['#4568e8', '#087f5b', '#9754b8', '#ad6315', '#147d94', '#b3
 const UTC8_OFFSET_SECONDS = 8n * 60n * 60n;
 const LEVELS = ['DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL', 'RAW'];
 const NAV2_LOGGERS = ['controller_server', 'smoother_server', 'planner_server', 'behavior_server', 'bt_navigator', 'waypoint_follower', 'velocity_smoother', 'dynamic_footprint', 'global_costmap.global_costmap', 'local_costmap.local_costmap', 'lifecycle_manager_navigation'];
-const state = {timeExtent: {min: null, max: null, untimed: 0}, timeWindow: null, documents: new Map(), viewSettings: new Map(), activeFile: 'all', nextFileId: 1, viewRevision: 0, viewInitialized: false, sourceLineCount: 0, levels: new Set(LEVELS), query: '', records: [], loggers: new Map(), selected: new Set(), filtered: [], viewLines: [], timeMode: 'unix', wrap: true, ansi: true, name: '', generation: 0, renderVersion: 0, active: null};
+const state = {timeExtent: {min: null, max: null, untimed: 0}, timeWindow: null, documents: new Map(), viewSettings: new Map(), activeFile: 'all', nextFileId: 1, viewRevision: 0, viewInitialized: false, sourceLineCount: 0, levels: new Set(LEVELS), query: '', records: [], loggers: new Map(), selected: new Set(), filtered: [], viewLines: [], timeMode: 'unix', timeZone: 'Asia/Shanghai', wrap: true, ansi: true, name: '', generation: 0, renderVersion: 0, active: null};
+// Intl uses the browser's IANA time zone database, including historical DST rules.
+const timeFormatters = new Map();
+function dateFormatter(timeZone) {
+  if (!timeFormatters.has(timeZone)) timeFormatters.set(timeZone, new Intl.DateTimeFormat('en-GB', {
+    timeZone, calendar: 'iso8601', numberingSystem: 'latn',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'longOffset'
+  }));
+  return timeFormatters.get(timeZone);
+}
+function initTimeZones() {
+  const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') :
+    ['Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Tokyo', 'Asia/Kolkata', 'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'Pacific/Auckland'];
+  const options = [...new Set(['Asia/Shanghai', 'UTC', ...zones])].sort().map(zone => {
+    const option = document.createElement('option'); option.value = zone; option.textContent = zone; return option;
+  });
+  $('time-zone').replaceChildren(...options);
+  $('time-zone').value = state.timeZone;
+  highlightTimeZone();
+}
+function highlightTimeZone() {
+  // Native popup colors vary by platform; retain a visible selected marker too.
+  for (const option of $('time-zone').options) {
+    option.textContent = option.selected ? '▶ 当前选择　' + option.value : option.value;
+  }
+}
 let importQueue = Promise.resolve();
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 function element(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
@@ -107,10 +135,11 @@ function formatTime(value, mode = state.timeMode) {
   }
   let seconds = ns / NANO, fraction = ns % NANO;
   if (fraction < 0n) { seconds -= 1n; fraction += NANO; }
-  // Apply a fixed offset rather than the browser's local timezone.
-  const date = new Date(Number(seconds + UTC8_OFFSET_SECONDS) * 1000);
+  const date = new Date(Number(seconds) * 1000);
   if (!Number.isFinite(date.getTime())) return value + '（超出日期范围）';
-  return date.toISOString().replace(/\.\d{3}Z$/, '.' + fraction.toString().padStart(9, '0') + '+08:00');
+  const parts = Object.fromEntries(dateFormatter(state.timeZone).formatToParts(date).map(part => [part.type, part.value]));
+  const offset = parts.timeZoneName === 'GMT' ? '+00:00' : parts.timeZoneName.replace(/^GMT/, '');
+  return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}.${fraction.toString().padStart(9, '0')}${offset}`;
 }
 // Only SGR styling is interpreted. Other terminal sequences never execute or create links.
 const ANSI_PATTERN = /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
@@ -452,7 +481,7 @@ function renderStats() {
   const warnings = state.filtered.filter(record => record.level === 'WARN').length;
   const errors = state.filtered.filter(record => ['ERROR','FATAL'].includes(record.level)).length;
   $('issues').replaceChildren(element('span', 'WARN', '警告 ' + warnings.toLocaleString()), document.createTextNode('　'), element('span', 'ERROR', '错误 ' + errors.toLocaleString()));
-  $('time-status').textContent = state.timeMode === 'utc8' ? 'UTC+8 · +08:00' : 'Unix';
+  $('time-status').textContent = state.timeMode === 'datetime' ? state.timeZone : 'Unix';
   $('copy-log').disabled = !state.viewLines.length;
 }
 // Replaces only the header timestamp in styled segments. Message timestamps remain untouched.
@@ -525,7 +554,7 @@ async function renderEditor(preserveScroll = false) {
   content.hidden = !sourceView.length; $('empty').hidden = !!sourceView.length;
   $('empty-title').textContent = state.documents.size ? '没有符合筛选条件的日志' : '把日志拖到这里，开始阅读';
   $('empty-description').textContent = state.documents.size ? '勾选上方 logger，或重置筛选以显示全部日志。' : '支持多选 / 拖入多个文件，或粘贴文本 · 已打开内容合计最多 100 MiB · 仅在本地处理';
-  $('editor-caption').textContent = (state.timeMode === 'utc8' ? 'UTC+8 日期时间 · +08:00' : 'Unix 时间戳') + ' · ' + (state.wrap ? '自动换行' : '不换行') + ' · ' + (state.ansi ? 'ANSI 色彩' : 'ANSI 转义码') + (state.activeFile === 'all' ? ' · 时间升序 · 悬停原文行号查看来源' : '') + ' · 点击行号定位，双击行号查看原文';
+  $('editor-caption').textContent = (state.timeMode === 'datetime' ? '日期时间 · ' + state.timeZone : 'Unix 时间戳') + ' · ' + (state.wrap ? '自动换行' : '不换行') + ' · ' + (state.ansi ? 'ANSI 色彩' : 'ANSI 转义码') + (state.activeFile === 'all' ? ' · 时间升序 · 悬停原文行号查看来源' : '') + ' · 点击行号定位，双击行号查看原文';
   if (!preserveScroll) { viewport.scrollTop = 0; viewport.scrollLeft = 0; }
   // Continuous document: chunks only defer off-screen layout, never hide or paginate lines.
   for (let start = 0; start < sourceView.length; start += 300) {
@@ -588,7 +617,8 @@ function openDetail() {
   $('raw-lines').replaceChildren(fragment); $('detail-dialog').showModal();
 }
 async function setTimeMode(mode) {
-  state.timeMode = mode; $('time-unix').setAttribute('aria-pressed', String(mode === 'unix')); $('time-utc8').setAttribute('aria-pressed', String(mode === 'utc8'));
+  $('time-zone').disabled = mode !== 'datetime';
+  state.timeMode = mode; $('time-unix').setAttribute('aria-pressed', String(mode === 'unix')); $('time-datetime').setAttribute('aria-pressed', String(mode === 'datetime'));
   renderStats(); if (state.query) await applyFilters(); else await renderEditor(true);
 }
 function openPaste() { $('paste-error').hidden = true; $('paste-dialog').showModal(); }
@@ -627,7 +657,13 @@ $('select-nav2').addEventListener('click', () => {
 });
 $('reset-filters').addEventListener('click', () => { resetControls(); state.selected = new Set(state.loggers.keys()); renderLoggers(); applyFilters(); });
 $('toggle-loggers').addEventListener('click', () => { const expanded = $('toggle-loggers').getAttribute('aria-expanded') !== 'true'; $('toggle-loggers').setAttribute('aria-expanded', String(expanded)); $('logger-list').hidden = !expanded; });
-$('time-unix').addEventListener('click', () => setTimeMode('unix')); $('time-utc8').addEventListener('click', () => setTimeMode('utc8'));
+$('time-unix').addEventListener('click', () => setTimeMode('unix')); $('time-datetime').addEventListener('click', () => setTimeMode('datetime'));
+$('time-zone').addEventListener('change', async () => {
+  if (state.timeMode !== 'datetime') return;
+  state.timeZone = $('time-zone').value;
+  highlightTimeZone();
+  renderStats(); if (state.query) await applyFilters(); else await renderEditor(true);
+});
 $('wrap-toggle').addEventListener('change', () => { const anchor = getScrollAnchor(), scroll = $('viewport').scrollTop; state.wrap = $('wrap-toggle').checked; $('log-content').classList.toggle('no-wrap', !state.wrap); if (state.wrap) $('viewport').scrollLeft = 0; restoreScrollAnchor(anchor, scroll); $('editor-caption').textContent = $('editor-caption').textContent.replace(state.wrap ? '不换行' : '自动换行', state.wrap ? '自动换行' : '不换行'); });
 $('ansi-toggle').addEventListener('change', () => { state.ansi = $('ansi-toggle').checked; if (state.query) applyFilters(); else renderEditor(true); });
 $('copy-log').addEventListener('click', copyText);
@@ -657,7 +693,7 @@ const EXAMPLE = '[DEBUG] [1794827772.435307056] [manager_container]: Loading nav
   '[ERROR] [1794827775.250123456] [planner_server]: Failed to create a plan: goal is occupied\n' +
   '[FATAL] [1794827776.000000001] [navigation_manager]: Example only: unrecoverable error, shutting down\n';
 $('example').addEventListener('click', () => loadText(EXAMPLE, 'example.log（示例数据）'));
-renderSeverities(); renderStats(); renderEditor();
+initTimeZones(); renderSeverities(); renderStats(); renderEditor();
 
 </script>
 </body>

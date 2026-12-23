@@ -534,14 +534,14 @@ GoalInfo[] goals_canceling
       <p class="callback-warning"><strong>拒绝分支：</strong>如果 <code>goal(A)</code> 返回 <code>REJECT</code>，就不会执行 <code>accepted(A)</code>。若显式改用 <code>Reentrant</code> Callback Group 并配合 <code>MultiThreadedExecutor</code>，A、B 的处理可能并发交错，不能再依赖上面的成对串行顺序。</p>
       <details><summary>为什么 <code>accepted()</code> 必须快速返回？</summary><p><code>goal()</code> 和 <code>accepted()</code> 都由 Executor 驱动。若在其中直接执行耗时任务，默认互斥组会阻塞后续 Goal、Cancel 等 Action 通信。因此本例只在 <code>accepted()</code> 中启动工作线程，然后立即返回。</p></details>
     </div>
-    <div class="card"><h3><code>rclcpp_action::GoalResponse</code> 返回值</h3><table><thead><tr><th>返回值</th><th>含义</th><th><code>accepted()</code></th><th><code>SendGoal.Response.accepted</code></th></tr></thead><tbody>
-      <tr><td><code>REJECT</code></td><td>拒绝 Goal，Client 收到拒绝响应</td><td>不会调用</td><td><code>false</code></td></tr>
-      <tr><td><code>ACCEPT_AND_EXECUTE</code></td><td>接受并立即执行</td><td>自动调用</td><td><code>true</code></td></tr>
-      <tr><td><code>ACCEPT_AND_DEFER</code></td><td>接受但暂不执行，Server 稍后决定何时执行</td><td>自动调用</td><td><code>true</code></td></tr>
+    <div class="card"><h3><code>rclcpp_action::GoalResponse</code> 返回值</h3><table><thead><tr><th>返回值</th><th>数值</th><th>含义</th><th><code>accepted()</code></th><th><code>SendGoal.Response.accepted</code></th></tr></thead><tbody>
+      <tr><td><code>REJECT</code></td><td>1</td><td>拒绝 Goal，Client 收到拒绝响应</td><td>不会调用</td><td><code>false</code></td></tr>
+      <tr><td><code>ACCEPT_AND_EXECUTE</code></td><td>2</td><td>接受并立即执行</td><td>自动调用</td><td><code>true</code></td></tr>
+      <tr><td><code>ACCEPT_AND_DEFER</code></td><td>3</td><td>接受但暂不执行，Server 稍后决定何时执行</td><td>自动调用</td><td><code>true</code></td></tr>
     </tbody></table><p class="note"><code>SendGoal.Response.accepted</code> 只表示是否接受 Goal，无法区分“立即执行”和“暂不执行”。</p></div>
-    <div class="card"><h3><code>rclcpp_action::CancelResponse</code> 返回值</h3><table><thead><tr><th>返回值</th><th>含义</th><th><code>CancelGoal.Response.return_code</code></th></tr></thead><tbody>
-      <tr><td><code>ACCEPT</code></td><td>接受取消请求，Goal 进入取消流程</td><td><code>ERROR_NONE (0)</code></td></tr>
-      <tr><td><code>REJECT</code></td><td>拒绝取消请求，Goal 继续执行</td><td><code>ERROR_REJECTED (1)</code></td></tr>
+    <div class="card"><h3><code>rclcpp_action::CancelResponse</code> 返回值</h3><table><thead><tr><th>返回值</th><th>数值</th><th>含义</th><th><code>CancelGoal.Response.return_code</code></th></tr></thead><tbody>
+      <tr><td><code>REJECT</code></td><td>1</td><td>拒绝取消请求，Goal 继续执行</td><td><code>ERROR_REJECTED (1)</code></td></tr>
+      <tr><td><code>ACCEPT</code></td><td>2</td><td>接受取消请求，Goal 进入取消流程</td><td><code>ERROR_NONE (0)</code></td></tr>
     </tbody></table><h3>处理流程</h3><table><thead><tr><th><code>cancel()</code> 返回值</th><th>后续处理</th></tr></thead><tbody>
       <tr><td><code>ACCEPT</code></td><td>返回 <code>ERROR_NONE (0)</code>；Goal 进入 <code>CANCELING</code>；<code>execute()</code> 需检查 <code>is_canceling()</code>，然后调用 <code>canceled(result)</code>，最终进入 <code>CANCELED</code>。</td></tr>
       <tr><td><code>REJECT</code></td><td>返回 <code>ERROR_REJECTED (1)</code>；Goal 不进入 <code>CANCELING</code>；<code>execute()</code> 继续执行，之后可调用 <code>succeed()</code> 或 <code>abort()</code>。</td></tr>
@@ -1107,6 +1107,8 @@ while (rclcpp::ok()) {
           <option value="rollback">地图加载失败 → 回滚到 MAPUNSET</option>
           <option value="recover">生命周期失败 → 清理 → 自动重启</option>
           <option value="terminal">故障清理再次失败 → TERMINATED</option>
+          <option value="dock-in">到 Docker 停靠（IDLE → DOCKED）</option>
+          <option value="dock-out">从 Docker 出库（DOCKED → IDLE）</option>
         </select>
         <button id="nm-demo" class="nm-primary">播放场景</button><button id="nm-pause">暂停</button><button id="nm-step">推进 0.5 s</button><button id="nm-reset">重置</button>
         <label>速度 <select id="nm-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label><span id="nm-clock" class="nm-badge">0.00 s</span>
@@ -1117,7 +1119,7 @@ while (rclcpp::ok()) {
       <summary>实时状态流转 <span id="nm-current" class="nm-badge"></span></summary>
       <p class="note">蓝色：主状态 · 黄色：过渡阶段 · 红色：故障处理 / 终态 · 绿色边框：当前状态。点击状态查看含义与命令门控。</p>
       <div class="nm-graph-scroll" tabindex="0" role="region" aria-label="导航管理器状态图，可横向滚动">
-        <svg id="nm-graph" viewBox="0 0 1520 440" role="img" aria-labelledby="nm-graph-title nm-graph-desc"><title id="nm-graph-title">NavigationManager 实时状态图</title><desc id="nm-graph-desc">包含全部十九个业务状态；箭头表示允许的状态跳转，当前状态及最近一次跳转高亮。</desc></svg>
+        <svg id="nm-graph" viewBox="0 0 1520 640" role="img" aria-labelledby="nm-graph-title nm-graph-desc"><title id="nm-graph-title">NavigationManager 实时状态图</title><desc id="nm-graph-desc">包含全部二十八个业务状态（含到/从 Docker 导航与停靠状态）；箭头表示允许的状态跳转，当前状态及最近一次跳转高亮。</desc></svg>
       </div>
       <div id="nm-trace" class="nm-trace" aria-live="polite"></div>
       <div class="nm-inspector"><div><b id="nm-inspect-title"></b><p id="nm-inspect-desc"></p></div><div><div id="nm-inspect-allowed"></div><div id="nm-inspect-rejected" class="note"></div></div></div>
@@ -1128,7 +1130,7 @@ while (rclcpp::ok()) {
         <div id="nm-client-status" class="nm-statusline" aria-live="polite"></div>
         <h3>发送 TaskCommand Goal</h3>
         <label for="nm-command">命令模板</label><select id="nm-command">
-          <option>start_mapping</option><option>save_map</option><option>load_map</option><option>unload_map</option><option>initialize_locate</option><option>navigate_to_pose</option>
+          <option>start_mapping</option><option>save_map</option><option>load_map</option><option>unload_map</option><option>initialize_locate</option><option>navigate_to_pose</option><option>navigate_to_docker</option><option>navigate_from_docker</option>
         </select><button id="nm-template">填入模板</button>
         <p><label for="nm-payload">TaskCommand.goal 内的 JSON 字符串</label></p>
         <textarea id="nm-payload" rows="8" spellcheck="false"></textarea>
@@ -1196,6 +1198,8 @@ while (rclcpp::ok()) {
         <div class="nm-actions"><label><input id="nm-require-stationary" type="checkbox"> require_stationary</label><label><input id="nm-stationary" type="checkbox"> 新鲜里程计且停稳</label><label><input id="nm-warning" type="checkbox" checked> allow_warning_quality</label></div>
         <h3>注入内部事件</h3>
         <div class="nm-actions"><button id="nm-feedback">内部 Feedback</button><button id="nm-nav-success">导航成功</button><button id="nm-nav-fail">规划控制失败</button><button id="nm-relocate-success">重定位成功</button><button id="nm-nav-lost">重定位失败</button><button id="nm-map-fail">建图失败</button></div>
+        <div class="nm-actions"><button id="nm-dock-success">到Docker成功</button><button id="nm-dock-undock">到Docker Undocking/定位异常</button><button id="nm-dock-fail">到Docker规划控制异常</button><button id="nm-from-dock-success">从Docker成功</button><button id="nm-from-dock-detector">从Docker目标检测异常</button><button id="nm-from-dock-undock">从Docker Undocking/定位异常</button><button id="nm-from-dock-fail">从Docker规划控制异常</button></div>
+        <div class="nm-actions"><label><input id="nm-from-dock-preprocess" type="checkbox"> 从Docker取消：execute_preprocess=true（已执行下桩预处理，取消后回 IDLE）</label></div>
         <div class="nm-actions"><button id="nm-fault">生命周期失败（106）</button><label><input id="nm-cleanup-fail" type="checkbox"> 故障清理再次失败</label></div>
         <details open><summary>发布状态 / 当前地图</summary><pre id="nm-status-json"></pre></details>
       </div>
@@ -1210,6 +1214,8 @@ while (rclcpp::ok()) {
         <li>保存成功不结束建图；取消建图不自动保存。地图布局为 map_dir/map_name/map.pcd、map.pgm、map.yaml。</li>
         <li>已发出 Service 的任务拒绝取消。保存期间可受理原建图任务取消，待保存结束后再取消内部建图 Action。</li>
         <li>内部反馈与结果使用现有接口码；ManagerCode 只作为 Result。外部 Goal 被拒绝没有 Result。导航保留 other.codes，只有重定位错误码 1601–1605 才触发 WAITLOCATE。</li>
+        <li><code>navigate_to_docker</code> 仅在 IDLE 发起；内部接受 /navigate_to_docker Goal 后进入 NAVIGATE_TO_DOCKER。成功记录当前地图路径并禁用五个内部节点进入 DOCKED；取消或其他异常回到 IDLE；Undocking / 定位异常回到 WAITLOCATE。<code>navigate_from_docker</code> 仅在 DOCKED 发起，成功回到 IDLE；取消按内部 execute_preprocess 回到 DOCKED（false）或 IDLE（true）；GetDetectorTarget 异常回到 DOCKED；Undocking / 定位异常回到 WAITLOCATE；其他规划控制异常回到 IDLE。</li>
+        <li>从 Docker 导航准备阶段，为激活 navigator 会临时广播坐标重合（单位变换）的 map → odom 动态 TF，navigator 激活后立即取消发布；随后加载上次记录的 3D / 2D 地图并激活 localizer。</li>
         <li>故障时立即结束外部任务，随后等待在途请求并清理五个节点到 Unconfigured。清理成功经 UNINIT 自动启动；再次失败停在 TERMINATED。不会向节点发送 shutdown，也不提供管理器 deactivate / shutdown 操作。</li>
         <li>本页模拟全部业务状态和主要分支；远端算法、文件读写、DDS、线程竞态与真实超时不执行。模拟定位节点将多项质量 / 位姿检查合并为选项；进入 IDLE 前固定为定位丢失，初始化结果由“初始定位结果”控制；动画与内部步骤适度放慢，不能用于验证真实系统时序。</li></ul>
     </details>
@@ -1955,7 +1961,7 @@ while (rclcpp::ok()) {
     el('cancel').textContent = '发布取消请求';
     const clientNotes = client.querySelectorAll('p.note');
     clientNotes[0].textContent = '尚未完成的任务 session_id 不可重复；完成并收尾后可复用，被拒绝的请求也可修正后重试。接受、拒绝均通过 /response 通知。';
-    clientNotes[1].textContent = '仅支持 start_mapping_cancel 和 navigate_to_pose_cancel；每次点击生成独立 session_id，content 为 {}，按命令取消收到请求时的当前任务。其他取消请求直接返回 204。';
+    clientNotes[1].textContent = '仅支持 start_mapping_cancel、navigate_to_pose_cancel、navigate_to_docker_cancel 和 navigate_from_docker_cancel；每次点击生成独立 session_id，content 为 {}，按命令取消收到请求时的当前任务。其他取消请求直接返回 204。';
     clientNotes[1].insertAdjacentHTML('afterend', '<h3 id="nmt-cancel-payload-title">取消请求 JSON 例子</h3><pre id="nmt-cancel-payload" aria-labelledby="nmt-cancel-payload-title" aria-live="polite">请选择原任务以查看取消请求 JSON。</pre>');
     el('received').textContent = '等待 /navigation_manager/response';
     el('received').setAttribute('aria-label', '最新 Topic response 通知或任务结果');
@@ -2028,7 +2034,7 @@ while (rclcpp::ok()) {
       <summary>源码对应与仿真边界</summary>
       <p><a href="navigation_manager/src/topic_action_bridge.cpp">topic_action_bridge.cpp</a>：请求解析、去重、通知、迟到 Goal 和取消收尾；<a href="navigation_manager/src/navigation_manager.cpp">navigation_manager.cpp</a> 与 <a href="navigation_manager/src/navigation_workflows.cpp">navigation_workflows.cpp</a>：原 Action 门控、业务执行、生命周期及故障恢复。</p>
       <ul>
-        <li>每次请求应使用唯一 session_id。仅支持 start_mapping_cancel 和 navigate_to_pose_cancel，content 为 {}，不携带目标 ID；按命令查找当前唯一的同类型 Topic 活动任务，包括 Goal 尚未发送或确认的任务。无匹配任务或匹配不唯一返回 204。其他 *_cancel（包括未知命令）在格式合法时直接返回 204；格式非法返回 101。新任务 ID 在未完成期间禁止重复，完成并收尾后可复用。</li>
+        <li>每次请求应使用唯一 session_id。仅支持 start_mapping_cancel、navigate_to_pose_cancel、navigate_to_docker_cancel 和 navigate_from_docker_cancel，content 为 {}，不携带目标 ID；按命令查找当前唯一的同类型 Topic 活动任务，包括 Goal 尚未发送或确认的任务。无匹配任务或匹配不唯一返回 204。其他 *_cancel（包括未知命令）在格式合法时直接返回 204；格式非法返回 101。新任务 ID 在未完成期间禁止重复，完成并收尾后可复用。</li>
         <li>多个取消请求分别使用自己的 ID 接收当前状态及后续通知，内部取消只发送一次。同一任务取消期间重复请求 ID 不重复登记。取消目标以收到请求时为准，迟到请求可能取消新启动的同类型任务；关联后不会转移目标。</li>
         <li>201 表示 Goal 接受，202 表示取消等待确认，203 表示取消受理，204 表示取消拒绝；取消受理不代表任务已取消。拒绝、参数非法和超时也通过 /response 返回，不增加 phase。</li>
         <li>适配层 Goal 响应超时先返回 104；继续跟踪迟到 Goal 并取消，确认相关资源收尾后才返回 205，无法确认则返回 108。收尾未决期间新任务返回 102。业务自身 Result 104 不触发 205。</li>
@@ -2045,11 +2051,12 @@ while (rclcpp::ok()) {
     'use strict';
     const panel = document.getElementById(panelId);
     const el = id => document.getElementById(prefix + id);
-    const commands = ['start_mapping','save_map','load_map','unload_map','initialize_locate','navigate_to_pose'];
+    const commands = ['start_mapping','save_map','load_map','unload_map','initialize_locate','navigate_to_pose','navigate_to_docker','navigate_from_docker'];
     // Mirrors navigation_fsm.cpp::allows(), not the Nav2 current/pending model.
     const allowed = {MAPUNSET:['start_mapping','load_map'], MAPPING:['save_map'],
       WAITLOCATE:['initialize_locate','load_map','unload_map','start_mapping'],
-      IDLE:['initialize_locate','navigate_to_pose','load_map','unload_map','start_mapping']};
+      IDLE:['initialize_locate','navigate_to_pose','navigate_to_docker','load_map','unload_map','start_mapping'],
+      DOCKED:['navigate_from_docker']};
     const C = {MANAGER_INVALID_REQUEST:101, MANAGER_NOT_ALLOWED:102, MANAGER_STOPPED:110,
       MANAGER_GOAL_ACCEPTED:201, MANAGER_CANCEL_PENDING:202, MANAGER_CANCEL_ACCEPTED:203,
       MANAGER_CANCEL_REJECTED:204, MANAGER_TIMEOUT_CLEANUP_COMPLETE:205, MANAGER_SERVER_UNAVAILABLE:103, MANAGER_REQUEST_TIMEOUT:104, MANAGER_GOAL_REJECTED:105,
@@ -2059,7 +2066,8 @@ while (rclcpp::ok()) {
       SAVE_MAP_FAILED:2603, LOCATE_MAP_LOAD_INVALID_MAP:1703, LOCATE_MAP_UNLOAD_FAILED:1714,
       LOCATE_INIT_MATCHING:1001, LOCATE_INIT_FAILED:1503, LOCATE_INIT_CANCELED:1505,
       LOCATE_RELOCATE_FAILED:1603, NAV_LOAD_MAP_INVALID_MAP_DATA:3502, NAV_FOLLOW_PATH_FEEDBACK_PLANNING:4201,
-      NAV_FOLLOW_PATH_RESULT_FAILURE:4700};
+      NAV_FOLLOW_PATH_RESULT_FAILURE:4700, NAV_DOCKING_RESULT_FAILURE:4720, NAV_UNDOCKING_RESULT_FAILURE:4730,
+      NAV_GET_DETECTOR_TARGET_FAILURE:3660, NAV_DOCKING_FEEDBACK_RUNNING:4220, NAV_UNDOCKING_FEEDBACK_RUNNING:4230};
     const codeName = code => Object.keys(C).find(key => C[key] === code) || 'SUCCESS';
     const states = [
       ['UNINIT',20,45,'启动 / 故障清理完成','main'], ['ACTIVATING',235,45,'重置节点，激活预处理','transition'],
@@ -2070,8 +2078,13 @@ while (rclcpp::ok()) {
       ['UNLOADING_MAP',880,160,'取消加载，清空地图','transition'], ['NAVIGATE',1095,160,'内部导航 / 重定位 / 恢复','main'],
       ['START_NAVIGATION',1310,160,'内部 Goal 接受后进入导航','transition'], ['TERMINATED',20,275,'故障清理失败；业务终态','fault'],
       ['MAPPING_RESULT',235,275,'禁用 mapper，结束建图','transition'], ['CANCEL_MAPPING',450,275,'取消建图，等待结果与清理','transition'],
-      ['SAVING_MAPPING',665,275,'保存完成后继续建图','transition'], ['NAVIGATION_RESULT',1095,275,'结果透传；定位错误则退回','transition'],
-      ['CANCEL_NAVIGATION',1310,275,'取消导航，等待最终结果','transition']
+      ['SAVING_MAPPING',665,275,'保存完成后继续建图','transition'], ['NAVIGATION_RESULTING',1095,275,'结果透传；定位错误则退回','transition'],
+      ['CANCEL_NAVIGATION',1310,275,'取消导航，等待最终结果','transition'],
+      ['START_NAVIGATION_TO_DOCKER',20,390,'发送到Docker Goal','transition'], ['NAVIGATE_TO_DOCKER',235,390,'到Docker导航执行中','main'],
+      ['CANCEL_NAVIGATION_TO_DOCKER',450,390,'取消到Docker，等待结果','transition'], ['NAVIGATE_TO_DOCKER_RESULTING',665,390,'结果透传；成功进入停靠','transition'],
+      ['DOCKED',880,390,'已停靠；禁用全部内部节点','main'],
+      ['START_NAVIGATION_FROM_DOCKER',20,505,'重载地图并激活节点','transition'], ['NAVIGATE_FROM_DOCKER',235,505,'从Docker导航执行中','main'],
+      ['CANCEL_NAVIGATION_FROM_DOCKER',450,505,'取消从Docker，等待结果','transition'], ['NAVIGATE_FROM_DOCKER_RESULTING',665,505,'结果透传；按预处理标记流转','transition']
     ];
     const edges = [
       ['UNINIT','ACTIVATING'],['ACTIVATING','MAPUNSET'],['MAPUNSET','LOADING_MAP'],['LOADING_MAP','WAITLOCATE'],
@@ -2080,9 +2093,16 @@ while (rclcpp::ok()) {
       ['START_MAPPING','MAPPING_RESULT'],['MAPPING','SAVING_MAPPING'],['SAVING_MAPPING','MAPPING'],['MAPPING','CANCEL_MAPPING'],
       ['MAPPING','MAPPING_RESULT'],['CANCEL_MAPPING','MAPUNSET'],['MAPPING_RESULT','MAPUNSET'],
       ['WAITLOCATE','LOADING_MAP'],['IDLE','LOADING_MAP'],['IDLE','UNLOADING_MAP'],['WAITLOCATE','UNLOADING_MAP'],['UNLOADING_MAP','MAPUNSET'],
-      ['IDLE','START_NAVIGATION'],['START_NAVIGATION','NAVIGATE'],['START_NAVIGATION','NAVIGATION_RESULT'],
-      ['NAVIGATE','NAVIGATION_RESULT'],['NAVIGATE','CANCEL_NAVIGATION'],['NAVIGATION_RESULT','IDLE'],['NAVIGATION_RESULT','WAITLOCATE'],
-      ['CANCEL_NAVIGATION','IDLE'],['CANCEL_NAVIGATION','WAITLOCATE'],['PROCESSING_ERROR','UNINIT'],['PROCESSING_ERROR','TERMINATED']
+      ['IDLE','START_NAVIGATION'],['START_NAVIGATION','NAVIGATE'],['START_NAVIGATION','NAVIGATION_RESULTING'],
+      ['NAVIGATE','NAVIGATION_RESULTING'],['NAVIGATE','CANCEL_NAVIGATION'],['NAVIGATION_RESULTING','IDLE'],['NAVIGATION_RESULTING','WAITLOCATE'],
+      ['CANCEL_NAVIGATION','IDLE'],['CANCEL_NAVIGATION','WAITLOCATE'],['PROCESSING_ERROR','UNINIT'],['PROCESSING_ERROR','TERMINATED'],
+      ['IDLE','START_NAVIGATION_TO_DOCKER'],['START_NAVIGATION_TO_DOCKER','NAVIGATE_TO_DOCKER'],['START_NAVIGATION_TO_DOCKER','NAVIGATE_TO_DOCKER_RESULTING'],
+      ['NAVIGATE_TO_DOCKER','NAVIGATE_TO_DOCKER_RESULTING'],['NAVIGATE_TO_DOCKER','CANCEL_NAVIGATION_TO_DOCKER'],['CANCEL_NAVIGATION_TO_DOCKER','IDLE'],
+      ['NAVIGATE_TO_DOCKER_RESULTING','DOCKED'],['NAVIGATE_TO_DOCKER_RESULTING','IDLE'],['NAVIGATE_TO_DOCKER_RESULTING','WAITLOCATE'],
+      ['DOCKED','START_NAVIGATION_FROM_DOCKER'],['START_NAVIGATION_FROM_DOCKER','NAVIGATE_FROM_DOCKER'],['START_NAVIGATION_FROM_DOCKER','DOCKED'],
+      ['NAVIGATE_FROM_DOCKER','NAVIGATE_FROM_DOCKER_RESULTING'],['NAVIGATE_FROM_DOCKER','CANCEL_NAVIGATION_FROM_DOCKER'],
+      ['CANCEL_NAVIGATION_FROM_DOCKER','DOCKED'],['CANCEL_NAVIGATION_FROM_DOCKER','IDLE'],
+      ['NAVIGATE_FROM_DOCKER_RESULTING','IDLE'],['NAVIGATE_FROM_DOCKER_RESULTING','DOCKED'],['NAVIGATE_FROM_DOCKER_RESULTING','WAITLOCATE']
     ];
     const svgNS = 'http://www.w3.org/2000/svg';
     function svg(tag, attrs, text) {
@@ -2113,12 +2133,12 @@ while (rclcpp::ok()) {
       g.addEventListener('keydown',e => {if (e.key==='Enter'||e.key===' ') {e.preventDefault();inspectState=name;render();}});
       nodeLayer.append(g);
     });
-    graph.append(svg('text',{x:22,y:381,fill:'#be123c','font-size':12},'任意业务阶段 Fault → PROCESSING_ERROR；清理成功 → UNINIT → 自动启动；清理失败 → TERMINATED。'));
-    graph.append(svg('text',{x:22,y:411,fill:'#64748b','font-size':12},'故障清理与地图回滚为内部步骤，不额外定义 ERROR / STOPPING 状态。具体触发条件见下方轨迹和日志。'));
+    graph.append(svg('text',{x:22,y:592,fill:'#be123c','font-size':12},'任意业务阶段 Fault → PROCESSING_ERROR；清理成功 → UNINIT → 自动启动；清理失败 → TERMINATED。'));
+    graph.append(svg('text',{x:22,y:617,fill:'#64748b','font-size':12},'故障清理与地图回滚为内部步骤，不额外定义 ERROR / STOPPING 状态。到/从 Docker 导航的 TF 广播为激活 navigator 的临时步骤。具体触发条件见下方轨迹和日志。'));
     let m, paused=false, lastFrame=null, inspectState=null, scene=null, sceneIndex=0;
     const active = t => !!t && ['EXECUTING','CANCELING'].includes(t.status);
     const canSimulateLocalization = () => m.map !== null && m.nodes.localizer === 'Active' &&
-      ['IDLE','START_NAVIGATION','NAVIGATE','CANCEL_NAVIGATION','NAVIGATION_RESULT'].includes(m.state);
+      ['IDLE','START_NAVIGATION','NAVIGATE','CANCEL_NAVIGATION','NAVIGATION_RESULTING'].includes(m.state);
     const ready = () => canSimulateLocalization() && (el('quality').value === 'ready' || (el('quality').value === 'warning' && el('warning').checked));
     function later(delay, fn) {m.jobs.push({at:m.now+delay,fn});}
     function log(message) {
@@ -2180,7 +2200,11 @@ while (rclcpp::ok()) {
         const {map_dir:d,map_name:n}=r.content;
         if(typeof d!=='string'||!d.startsWith('/')||d.includes('\0')||typeof n!=='string'||!n||n==='.'||n==='..'||/[\/\\\0]/.test(n))throw Error('absolute map_dir and a single map_name are required');
       }
-      if(['initialize_locate','navigate_to_pose'].includes(r.command)&&!['x','y','theta'].every(k=>typeof r.content[k]==='number'&&Number.isFinite(r.content[k])))throw Error('x, y, theta must be finite numbers');
+      if(['initialize_locate','navigate_to_pose','navigate_to_docker'].includes(r.command)&&!['x','y','theta'].every(k=>typeof r.content[k]==='number'&&Number.isFinite(r.content[k])))throw Error('x, y, theta must be finite numbers');
+      if(r.command==='navigate_from_docker') {
+        if(typeof r.content.relocalize!=='boolean'||typeof r.content.navigate_to_goal!=='boolean')throw Error('relocalize and navigate_to_goal must be booleans');
+        if(!['x','y','theta'].every(k=>typeof r.content[k]==='number'&&Number.isFinite(r.content[k])))throw Error('x, y, theta must be finite numbers');
+      }
       return r;
     }
     function rejection(r) {
@@ -2265,8 +2289,8 @@ while (rclcpp::ok()) {
           }
           if(!r.content||typeof r.content!=='object'||Array.isArray(r.content))throw Error('expected content object');
           if(cancel) {
-            if(!['start_mapping_cancel','navigate_to_pose_cancel'].includes(t.req.command)) {
-              topicNotify(t,C.MANAGER_CANCEL_REJECTED,'Topic cancellation is only supported for start_mapping and navigate_to_pose');return;
+            if(!['start_mapping_cancel','navigate_to_pose_cancel','navigate_to_docker_cancel','navigate_from_docker_cancel'].includes(t.req.command)) {
+              topicNotify(t,C.MANAGER_CANCEL_REJECTED,'Topic cancellation is only supported for start_mapping, navigate_to_pose, navigate_to_docker and navigate_from_docker');return;
             }
             topicCancel(t);return;
           }
@@ -2340,7 +2364,7 @@ while (rclcpp::ok()) {
       topicCancelReply(t,C.MANAGER_CANCEL_PENDING,t.confirmed?'waiting for cancel response':'cancel intent recorded; waiting for Goal response');
     }
     function topicCancelRequest(t) {
-      return t?.req?.session_id&&['start_mapping','navigate_to_pose'].includes(t.req.command)?
+      return t?.req?.session_id&&['start_mapping','navigate_to_pose','navigate_to_docker','navigate_from_docker'].includes(t.req.command)?
         {session_id:'cancel-'+(m.cancelSequence+1),command:t.req.command+'_cancel',content:{}}:null;
     }
     function topicCancelGoal(t) {
@@ -2508,11 +2532,44 @@ while (rclcpp::ok()) {
       const code=kind==='lost'?C.LOCATE_RELOCATE_FAILED:kind==='failure'?C.NAV_FOLLOW_PATH_RESULT_FAILURE:0;
       const status=cancel?'CANCELED':code?'ABORTED':'SUCCEEDED';
       const msg=cancel?'navigation canceled':code?codeName(code):'navigation completed';
-      setState(cancel?'CANCEL_NAVIGATION':'NAVIGATION_RESULT',cancel?'等待内部取消结果':'内部导航 Result 已到达');
+      setState(cancel?'CANCEL_NAVIGATION':'NAVIGATION_RESULTING',cancel?'等待内部取消结果':'内部导航 Result 已到达');
       plan([step(cancel?'/navigate_to_pose · cancel → terminal result':'读取 result.codes，保留完整 codes'),...(kind==='lost'?[life('navigator','Unconfigured')]:[])],()=>{
         if(kind==='lost')el('quality').value='lost';
         finish(t,code,msg,status,{codes:code?[{code,message:msg}]:[]});
         setState(kind==='lost'?'WAITLOCATE':'IDLE',kind==='lost'?'重定位错误码 → 等待初始定位':'导航已收尾');
+      });
+    }
+    function enterDocked() {
+      setState('DOCKED','已停靠；记录地图路径并禁用全部内部节点');
+      plan(['mapper','map_server','localizer','navigator','preprocessor'].flatMap(resetNode).concat(step('保留当前地图路径参数 map_dir/map_name',()=>{})),()=>{});
+    }
+    function dockerToEnd(kind,cancel=false) {
+      const t=m.task;if(!t||t.req.command!=='navigate_to_docker')return;
+      const code=kind==='undock'?C.NAV_UNDOCKING_RESULT_FAILURE:kind==='fail'?C.NAV_DOCKING_RESULT_FAILURE:0;
+      const status=cancel?'CANCELED':code?'ABORTED':'SUCCEEDED';
+      const msg=cancel?'docker navigation canceled':code?codeName(code):'docker navigation completed';
+      const target=cancel||kind==='fail'?'IDLE':kind==='undock'?'WAITLOCATE':'DOCKED';
+      setState(cancel?'CANCEL_NAVIGATION_TO_DOCKER':'NAVIGATE_TO_DOCKER_RESULTING',cancel?'等待内部取消结果':'内部到Docker Result 已到达');
+      plan([...(cancel?[step('/navigate_to_docker · cancel → terminal result')]:[])],()=>{
+        finish(t,code,msg,status,{codes:code?[{code,message:msg}]:[]});
+        if(kind==='undock')el('quality').value='lost';
+        if(target==='DOCKED') enterDocked();
+        else setState(target,target==='WAITLOCATE'?'Undocking/定位异常 → 等待初始定位':'取消或其他异常 → 回到 IDLE');
+      });
+    }
+    function dockerFromEnd(kind,cancel=false) {
+      const t=m.task;if(!t||t.req.command!=='navigate_from_docker')return;
+      const code=kind==='detector'?C.NAV_GET_DETECTOR_TARGET_FAILURE:kind==='undock'?C.NAV_UNDOCKING_RESULT_FAILURE:kind==='fail'?C.NAV_FOLLOW_PATH_RESULT_FAILURE:0;
+      const status=cancel?'CANCELED':code?'ABORTED':'SUCCEEDED';
+      const msg=cancel?'docker navigation canceled':code?codeName(code):'docker navigation completed';
+      const preprocess=cancel&&el('from-dock-preprocess').checked;
+      const target=cancel?(preprocess?'IDLE':'DOCKED'):kind==='detector'?'DOCKED':kind==='undock'?'WAITLOCATE':'IDLE';
+      setState(cancel?'CANCEL_NAVIGATION_FROM_DOCKER':'NAVIGATE_FROM_DOCKER_RESULTING',cancel?'等待内部取消结果':'内部从Docker Result 已到达');
+      plan([...(cancel?[step('/navigate_from_docker · cancel → terminal result')]:[])],()=>{
+        finish(t,code,msg,status,{codes:code?[{code,message:msg}]:[],...(cancel?{execute_preprocess:preprocess}:{})});
+        if(kind==='undock')el('quality').value='lost';
+        if(target==='DOCKED') enterDocked();
+        else setState(target,cancel?'取消：execute_preprocess=true → 回到 IDLE':kind==='success'?'从Docker导航成功 → 回到 IDLE':target==='WAITLOCATE'?'Undocking/定位异常 → 等待初始定位':'规划控制异常 → 回到 IDLE');
       });
     }
     function execute(t) {
@@ -2560,15 +2617,45 @@ while (rclcpp::ok()) {
       } else if(r.command==='navigate_to_pose') {
         setState('START_NAVIGATION','不检查定位可用性，发送内部导航 Goal');
         const fail=(code,msg,status)=>{
-          setState('NAVIGATION_RESULT','内部导航 Goal 启动失败');plan([],()=>{finish(t,code,msg,status);setState('IDLE','导航启动失败，回到 IDLE');});
+          setState('NAVIGATION_RESULTING','内部导航 Goal 启动失败');plan([],()=>{finish(t,code,msg,status);setState('IDLE','导航启动失败，回到 IDLE');});
         };
         plan([dispatchAction(t,'/navigate_to_pose',fail)],()=>{setState('NAVIGATE','导航中；可注入内部结果或由外部取消');if(t.cancelRequested)cancelWork(t);});
+      } else if(r.command==='navigate_to_docker') {
+        setState('START_NAVIGATION_TO_DOCKER','发送到Docker Goal');
+        const fail=(code,msg,status)=>{
+          setState('NAVIGATE_TO_DOCKER_RESULTING','到Docker Goal 启动失败');plan([],()=>{finish(t,code,msg,status);setState('IDLE','到Docker启动失败，回到 IDLE');});
+        };
+        plan([dispatchAction(t,'/navigate_to_docker',fail)],()=>{setState('NAVIGATE_TO_DOCKER','到Docker导航中；可注入内部结果或由外部取消');if(t.cancelRequested)cancelWork(t);});
+      } else if(r.command==='navigate_from_docker') {
+        setState('START_NAVIGATION_FROM_DOCKER','重载地图并激活节点');
+        const last=m.map||{map_dir:'/tmp/maps',map_name:'room'};
+        const fail=(code,msg,status)=>{
+          finish(t,code,msg,status);enterDocked();
+        };
+        plan([
+          ...resetNode('mapper'),
+          life('preprocessor','Active'),
+          life('map_server','Active'),
+          life('localizer','Inactive'),
+          step('发布坐标重合 tf: map->odom（激活 navigator 需要完整 tf）',()=>{}),
+          life('navigator','Active'),
+          step('取消发布坐标 tf: map->odom',()=>{}),
+          ...service(t,'/load_map_3d · LOAD '+last.map_dir+'/'+last.map_name,fail,C.LOCATE_MAP_LOAD_INVALID_MAP),
+          ...service(t,'/load_map_2d · '+last.map_dir+'/'+last.map_name+'/map.yaml',fail,C.NAV_LOAD_MAP_INVALID_MAP_DATA),
+          step('标记 map_loaded_ = true',()=>{m.map={map_dir:last.map_dir,map_name:last.map_name};}),
+          life('localizer','Active'),
+          dispatchAction(t,'/navigate_from_docker',fail)
+        ],()=>{
+          setState('NAVIGATE_FROM_DOCKER','从Docker导航中；可注入内部结果或由外部取消');if(t.cancelRequested)cancelWork(t);
+        });
       }
     }
     function cancelWork(t) {
       if(t===m.mapping&&m.state==='MAPPING')mappingEnd(t,C.MAPPING_CANCELED,'mapping canceled','CANCELED',true);
       else if(t===m.task&&m.state==='NAVIGATE')navigationEnd('success',true);
       else if(t===m.task&&m.state==='INITIALIZING_LOCATE')initializeEnd(t,t.internal?C.LOCATE_INIT_CANCELED:C.MANAGER_CANCELED,'initialization canceled','CANCELED');
+      else if(t===m.task&&m.state==='NAVIGATE_TO_DOCKER')dockerToEnd('success',true);
+      else if(t===m.task&&m.state==='NAVIGATE_FROM_DOCKER')dockerFromEnd('success',true);
       // During start-up the workflow checks cancellation before sending a goal;
       // services check it before dispatch. Mapping cancellation waits for save.
     }
@@ -2592,6 +2679,8 @@ while (rclcpp::ok()) {
         let code,other;
         if(t.req.command==='start_mapping'){code=m.state==='SAVING_MAPPING'?C.MAPPING_SAVING:C.MAPPING_NORMAL;other={elapsed_sec:Math.round(m.now/1000)};}
         else if(t.req.command==='initialize_locate'){code=C.LOCATE_INIT_MATCHING;other={elapsed_sec:Math.round(m.now/1000)};}
+        else if(t.req.command==='navigate_to_docker'){code=C.NAV_DOCKING_FEEDBACK_RUNNING;other={};}
+        else if(t.req.command==='navigate_from_docker'){code=C.NAV_UNDOCKING_FEEDBACK_RUNNING;other={execute_preprocess:false};}
         else {code=C.NAV_FOLLOW_PATH_FEEDBACK_PLANNING;other={distance_remaining:2.5,number_of_recoveries:0};}
         const payload=envelope(t,code,codeName(code),other);
         if(topicMode) {
@@ -2614,7 +2703,9 @@ while (rclcpp::ok()) {
     }
     function makeRequest(command) {
       const content=['save_map','load_map'].includes(command)?{map_dir:'/tmp/maps',map_name:'room'}:
-        ['initialize_locate','navigate_to_pose'].includes(command)?{x:command==='navigate_to_pose'?1:0,y:0,theta:0}:{};
+        ['initialize_locate','navigate_to_pose'].includes(command)?{x:command==='navigate_to_pose'?1:0,y:0,theta:0}:
+        command==='navigate_to_docker'?{x:5,y:2,theta:0}:
+        command==='navigate_from_docker'?{relocalize:true,navigate_to_goal:false,x:5,y:2,theta:0}:{};
       return {session_id:'demo-'+(++m.sessionSequence),command,content};
     }
     function template(){el('payload').value=JSON.stringify(makeRequest(el('command').value),null,2);}
@@ -2644,7 +2735,15 @@ while (rclcpp::ok()) {
         rollback:[sceneStep('让加载地图 Service 返回业务失败',inState('MAPUNSET'),()=>{el('map-result').value='failure';issue('load_map')();}),done],
         recover:[sceneStep('注入生命周期失败',inState('MAPUNSET'),()=>fault()),sceneStep('观察清理成功后重新激活',()=>m.state==='MAPUNSET'&&m.history.includes('PROCESSING_ERROR'),()=>{})],
         terminal:[sceneStep('注入故障并让清理失败',inState('MAPUNSET'),()=>{el('cleanup-fail').checked=true;fault();}),sceneStep('终态拒绝全部新任务',inState('TERMINATED'),issue('load_map')),
-          sceneStep('观察拒绝响应',()=>m.goals.some(t=>t.goalResponse==='accepted=false'),()=>{})]
+          sceneStep('观察拒绝响应',()=>m.goals.some(t=>t.goalResponse==='accepted=false'),()=>{})],
+        'dock-in':[load,init,sceneStep('发送到Docker Goal',inState('IDLE'),issue('navigate_to_docker')),
+          sceneStep('注入到Docker成功 Result',inState('NAVIGATE_TO_DOCKER'),()=>dockerToEnd('success')),
+          sceneStep('观察禁用全部节点进入 DOCKED',inState('DOCKED'),()=>{}),done],
+        'dock-out':[load,init,sceneStep('发送到Docker Goal',inState('IDLE'),issue('navigate_to_docker')),
+          sceneStep('注入到Docker成功 Result',inState('NAVIGATE_TO_DOCKER'),()=>dockerToEnd('success')),
+          sceneStep('发送从Docker Goal',inState('DOCKED'),issue('navigate_from_docker')),
+          sceneStep('注入从Docker成功 Result',inState('NAVIGATE_FROM_DOCKER'),()=>dockerFromEnd('success')),
+          sceneStep('观察回到 IDLE',inState('IDLE'),()=>{}),done]
       };
       if(topicMode) {
         const bridgeDone=()=>m.goals.length>0&&m.goals.every(t=>t.bridgeDone);
@@ -2678,7 +2777,7 @@ while (rclcpp::ok()) {
       const available=allowed[m.state]||[];
       const pending=new Set(m.plan.slice(m.stepIndex).flatMap(s=>s.controls||[]));
       const settings={
-        internal:available.some(c=>['start_mapping','initialize_locate','navigate_to_pose'].includes(c))||pending.has('internal'),
+        internal:available.some(c=>['start_mapping','initialize_locate','navigate_to_pose','navigate_to_docker','navigate_from_docker'].includes(c))||pending.has('internal'),
         'map-result':available.some(c=>['load_map','save_map','unload_map'].includes(c))||pending.has('map-result'),
         'init-result':available.includes('initialize_locate')||pending.has('init-result'),
         quality:canSimulateLocalization()
@@ -2721,7 +2820,7 @@ while (rclcpp::ok()) {
       const cancelTarget=m.goals.find(t=>t.id===target.value);el('cancel').disabled=!cancelTarget||cancelTarget.cancelBusy||paused;
       if(topicMode) {
         const request=topicCancelRequest(cancelTarget),preview=el('cancel-payload');
-        const text=request?JSON.stringify(request,null,2):'暂无支持取消的任务（仅支持 start_mapping 和 navigate_to_pose）。';
+        const text=request?JSON.stringify(request,null,2):'暂无支持取消的任务（仅支持 start_mapping、navigate_to_pose、navigate_to_docker 和 navigate_from_docker）。';
         if(preview.textContent!==text)preview.textContent=text;
       }
       el('send').disabled=paused;el('feedback').disabled=paused||![m.task,m.mapping].some(t=>active(t)&&t.internal);
@@ -2731,6 +2830,8 @@ while (rclcpp::ok()) {
         el(id).title=ready()?'定位未丢失，无需重定位':'';
       }
       el('map-fail').disabled=paused||m.state!=='MAPPING';el('fault').disabled=paused||!m.enabled||['UNINIT','PROCESSING_ERROR','TERMINATED'].includes(m.state);
+      for(const id of ['dock-success','dock-undock','dock-fail'])el(id).disabled=paused||m.state!=='NAVIGATE_TO_DOCKER';
+      for(const id of ['from-dock-success','from-dock-detector','from-dock-undock','from-dock-fail'])el(id).disabled=paused||m.state!=='NAVIGATE_FROM_DOCKER';
       el('pause').textContent=paused?'继续':'暂停';
       el('guide').textContent=scene?(sceneIndex<scene.length?'场景 '+(sceneIndex+1)+'/'+scene.length+'：'+scene[sceneIndex].hint:'场景完成。可自由操作或重置。'):'自由操作：自动启动后，从 Client 发送命令；导航结果由右侧按钮注入。暂停后可逐步推进。';
       const body=el('goals');body.replaceChildren();
@@ -2798,6 +2899,13 @@ while (rclcpp::ok()) {
       m.server='重定位成功，继续当前导航任务';log(m.server);
     });
     el('map-fail').onclick=manual(()=>mappingEnd(m.mapping,C.MAPPING_FAILED,'mapping failed','ABORTED'));
+    el('dock-success').onclick=manual(()=>dockerToEnd('success'));
+    el('dock-undock').onclick=manual(()=>dockerToEnd('undock'));
+    el('dock-fail').onclick=manual(()=>dockerToEnd('fail'));
+    el('from-dock-success').onclick=manual(()=>dockerFromEnd('success'));
+    el('from-dock-detector').onclick=manual(()=>dockerFromEnd('detector'));
+    el('from-dock-undock').onclick=manual(()=>dockerFromEnd('undock'));
+    el('from-dock-fail').onclick=manual(()=>dockerFromEnd('fail'));
     el('fault').onclick=manual(()=>fault());el('pause').onclick=()=>{paused=!paused;render();};
     el('step').onclick=()=>{paused=true;advance(500);};el('reset').onclick=reset;
     el('demo').onclick=()=>{const name=el('scenario').value;reset();setupScene(name);render();};

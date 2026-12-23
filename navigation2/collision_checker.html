@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collision Checker · 沿预测轨迹检查碰撞</title>
+<style>
+
+:root{--ink:#182f42;--muted:#526b7d;--paper:#f5f7fa;--line:#dce4ec;--teal:#087f83;--orange:#cb592d;--blue:#416bd0;--purple:#8161b0;--soft:#eaf5f4;--shadow:0 12px 42px #19324908}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:86px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.8 system-ui,-apple-system,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:4px}button,input,select{font:inherit}button,select{cursor:pointer}button{border:1px solid var(--line);background:white;color:var(--ink);padding:8px 15px;border-radius:8px;line-height:1.5}button:hover{border-color:var(--teal);background:#f0f8f7}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #e9a655;outline-offset:3px}button.primary{background:var(--teal);color:white;border-color:var(--teal)}button[aria-pressed=true]{background:var(--soft);border-color:var(--teal);color:var(--teal)}button:disabled{opacity:.45;cursor:default}
+.nav{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line);background:#f5f7faf5;backdrop-filter:blur(10px)}.nav-inner{max-width:1280px;margin:auto;padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{font-size:15px;font-weight:800;letter-spacing:2px;white-space:nowrap}.brand span{color:var(--teal)}.nav-links{display:flex;gap:24px;overflow:auto;white-space:nowrap;font-size:13px}.nav a{text-decoration:none;color:var(--muted)}main{max-width:1240px;padding:0 28px;margin:auto}
+.hero{padding:76px 0 48px;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:36px}.eyebrow{color:var(--teal);font-size:12px;letter-spacing:2px;font-weight:800;text-transform:uppercase}.hero h1{font-size:clamp(32px,4.5vw,56px);line-height:1.3;letter-spacing:-2px;margin:20px 0 24px}.hero p{max-width:560px;color:var(--muted)}.pills{display:flex;gap:9px;flex-wrap:wrap;margin-top:24px}.pill{font-size:12px;border:1px solid var(--line);border-radius:30px;padding:3px 12px;background:white}.hero-art{width:100%;min-width:0}
+section{padding:54px 0 12px;border-top:1px solid var(--line);margin-top:36px}.section-head{display:flex;gap:22px;align-items:flex-start;margin-bottom:24px}.section-num{font:500 34px/1.3 Georgia,serif;color:#9aadb9}.section-head h2{margin:0;font-size:29px;line-height:1.5;letter-spacing:-.6px}.section-head p{margin:6px 0 0;color:var(--muted);max-width:820px}h3{font-size:20px;margin:0 0 14px}h4{font-size:16px;margin:0 0 8px}p{margin:10px 0 16px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px}.card{border:1px solid var(--line);border-radius:16px;padding:26px;background:white;box-shadow:var(--shadow);min-width:0}.card.tint{background:var(--soft);border-color:#cce5e2}.small{font-size:13px;color:var(--muted)}.note{border-left:3px solid var(--teal);padding:12px 18px;margin:20px 0;background:#edf4f6;font-size:14px}.note.warm{border-color:var(--orange);background:#fbf1eb}.formula{font-family:ui-monospace,"DejaVu Sans Mono",monospace;background:#f1f5f8;padding:16px 20px;border-radius:10px;line-height:1.9;font-size:14px;overflow:auto}.formula .accent{color:var(--teal);font-weight:700}.formula .warm{color:var(--orange);font-weight:700}.equation{font-size:22px;font-family:Georgia,serif;margin:10px 0;color:var(--teal)}.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--muted);margin:12px 0}.legend span:before{content:"";display:inline-block;width:17px;height:3px;background:var(--key,var(--teal));vertical-align:middle;margin-right:6px}.svg-wrap{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fcfdff}.diagram{display:block;width:100%;height:auto}.diagram text{font-family:system-ui,"Noto Sans CJK SC",sans-serif}.control-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0}.control-row label{font-size:14px}.control-row input[type=range]{flex:1;min-width:100px;max-width:400px}input[type=range]{accent-color:var(--teal);width:100%;cursor:pointer}input[type=checkbox]{accent-color:var(--teal);width:16px;height:16px;vertical-align:middle}output,.mono{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}.numeric{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.numeric div{border-top:1px solid var(--line);padding:10px 0}.numeric label{display:block;font-size:12px;color:var(--muted)}.numeric output{font-size:16px}
+.tree{display:flex;align-items:center;justify-content:center;gap:12px;padding:18px;flex-wrap:wrap}.tree b{padding:6px 18px;border:1px solid var(--line);border-radius:8px;background:#fff}.tree span{text-align:center;color:var(--muted);font-size:12px}.tree strong{color:var(--teal)}.stages{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.stage-btn{text-align:left;padding:16px;border-radius:12px;min-width:0}.stage-btn strong{display:block;font-size:14px}.stage-btn small{display:block;color:var(--muted);font-size:11px}.stage-btn em{font-style:normal;display:inline-block;margin-bottom:10px;color:var(--teal);font-family:monospace}.stage-body{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:center}.steps{list-style:none;padding:0;counter-reset:step}.steps li{counter-increment:step;margin:18px 0;padding-left:40px;position:relative}.steps li:before{content:counter(step);position:absolute;left:0;top:2px;width:25px;height:25px;border-radius:50%;background:var(--soft);color:var(--teal);text-align:center;font-size:13px;line-height:25px}
+.lab{padding:0;overflow:hidden}.lab-bar{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}.lab-body{display:grid;grid-template-columns:minmax(0,1fr) 320px}.lab-plot{padding:20px;min-width:0}.lab-controls{border-left:1px solid var(--line);padding:20px;background:#f9fbfc;max-height:840px;overflow:auto}.knob{margin-bottom:16px}.knob label{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px}.knob output{color:var(--teal);font-size:12px}.knob code{font-size:11px;color:var(--muted)}.checks{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 18px}.checks label{font-size:13px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}.metric{background:#f3f6f9;padding:10px 12px;border-radius:8px}.metric span{display:block;font-size:11px;color:var(--muted)}.metric b{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.status{display:inline-block;color:var(--teal);background:var(--soft);border:1px solid #cce5e2;padding:3px 11px;border-radius:6px;font-size:13px}.transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.transport button{padding:7px 11px;font-size:13px}.transport select{padding:6px;border:1px solid var(--line);border-radius:6px;background:white}.seek{display:flex;align-items:center;gap:12px}.seek output{font-size:12px;white-space:nowrap}.lab-caption{min-height:50px;font-size:13px;color:var(--muted)}details{margin:16px 0;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-size:14px;font-weight:700;margin-bottom:14px}.control-section{font-size:11px;font-weight:700;letter-spacing:1px;color:var(--muted);margin:20px 0 14px}.select-full{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:white}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:13px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:12px;color:var(--muted);font-weight:600;background:#f3f6f9}td code{font-size:12px;color:var(--teal)}.filterbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}.filterbar button{font-size:13px;padding:6px 12px}.search{padding:9px 12px;border:1px solid var(--line);border-radius:7px;min-width:220px;flex:1}.footer{display:flex;justify-content:space-between;gap:24px;margin:60px 0 30px;padding-top:25px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}.footer a{margin-right:18px}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:1000px){.lab-body{grid-template-columns:minmax(0,1fr) 280px}.hero h1{font-size:39px}.nav-links{gap:16px}.card{padding:20px}}
+@media(max-width:780px){main{padding:0 16px}.nav-inner{padding:12px 16px;display:block}.brand{margin-bottom:8px}.nav-links{font-size:12px}.hero{grid-template-columns:1fr;padding-top:38px;gap:10px}.hero-art{max-height:230px}.hero h1{font-size:36px;letter-spacing:-1px}.grid2,.stage-body,.lab-body{grid-template-columns:1fr}.lab-controls{border-left:0;border-top:1px solid var(--line);max-height:none;display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.lab-controls>.checks,.lab-controls>.control-section,.lab-controls>details,.lab-controls>.small,.lab-controls>.select-group{grid-column:1/-1}.stages{display:flex;overflow:auto}.stage-btn{flex:0 0 145px}.section-head{gap:12px}.section-head h2{font-size:24px}.section-num{font-size:27px}.card{padding:18px}.lab{padding:0}.lab-bar{padding:16px}.lab-plot{padding:12px}.numeric{grid-template-columns:1fr}.footer{display:block}.formula{font-size:12px;padding:12px}.tree{gap:6px;padding:8px}.tree b{padding:4px 10px}.metrics{gap:5px}.metric{padding:8px}.metric b{font-size:15px}.search{min-width:160px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{.nav,.transport,.lab-controls,.filterbar{display:none}.hero{padding-top:10px}section{break-inside:avoid}.lab-body{display:block}.card{box-shadow:none}body{background:white}}
+
+:root{--teal:#256f79;--soft:#eaf3f5}
+.lab-controls{max-height:940px}.control-section{margin-top:16px}.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{font-size:13px}.prediction-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}.prediction-stats .metric b{font-size:18px}.callback-flow{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:22px 0}.flow-step{padding:20px 16px;background:white;border:1px solid var(--line);border-radius:12px;position:relative}.flow-step:not(:last-child):after{content:"→";position:absolute;right:-12px;top:44%;z-index:1;color:var(--teal);background:var(--paper)}.flow-step b{display:block;font-size:14px}.flow-step span{display:block;font-size:12px;color:var(--muted);margin-top:8px}.flow-step em{font:600 12px/1.5 monospace;color:var(--teal);font-style:normal;display:block;margin-bottom:12px}.compare-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.compare-grid h4{display:flex;justify-content:space-between;gap:10px}.compare-grid .card{padding:16px}.count-ledger{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0}.point-token{display:inline-flex;align-items:center;gap:7px;padding:3px 9px;border-radius:5px;background:#f1f5f8;border:1px solid #dce4ec;font:12px/1.8 monospace}.point-token.new{background:#fff1d8;border-color:#d6a347;color:#8d5b16}.point-token.used{background:#f9e9e2;border-color:#d59074;color:#a64a26}.point-token small{font:11px/1.6 system-ui;color:inherit}.wide-note{padding:14px 20px;background:#edf4f6;border-top:1px solid var(--line);font-size:13px}.risk{background:#fcece7;color:#ae4928;border-color:#e7b5a3}.safe{background:#edf4f6;color:var(--teal)}.inside-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.point-control-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0 20px;margin-top:20px}.point-control-grid .knob{margin-bottom:10px}.inside-svg{touch-action:none;cursor:crosshair}.trace-scroll{max-height:260px;overflow:auto}.trace-scroll table{font-size:12px}.trace-scroll th{position:sticky;top:0}.trace-current{background:#fff4df}.trace-pass{background:#f8ece6}.data-table td:first-child{min-width:160px}.trace-formula{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:15px;padding:14px;background:#f3f7f9;border-radius:8px}.trace-formula strong{font-size:22px;color:var(--teal)}.footprint-legend{font-size:12px;line-height:1.8;color:var(--muted)}.plot-subtitle{color:var(--muted);font-size:12px}.lab-subhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:12px}.lab-subhead select{border:1px solid var(--line);border-radius:6px;padding:6px}.trace-toggle{font-size:12px;color:var(--muted)}.state-hint{min-height:65px}.table-wrap code{overflow-wrap:anywhere}.union-controls{display:flex;gap:9px;flex-wrap:wrap}.union-controls button{font-size:13px}.small-select{border:1px solid var(--line);border-radius:6px;background:white;padding:6px}.callout-title{font-size:14px;font-weight:700;margin:10px 0 6px}.vector-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.vector-meta div{border-top:1px solid var(--line);padding:9px 0}.vector-meta label{font-size:12px;color:var(--muted);display:block}.vector-meta output{font-size:14px}
+@media(max-width:1000px){.callback-flow{gap:8px}.flow-step{padding:14px 12px}.compare-grid{gap:10px}}
+@media(max-width:780px){.callback-flow{grid-template-columns:1fr}.flow-step{display:grid;grid-template-columns:40px 1fr;padding:14px}.flow-step em{grid-row:1/3}.flow-step span{margin-top:3px}.flow-step:not(:last-child):after{content:"↓";right:20px;top:auto;bottom:-18px}.compare-grid,.inside-grid{grid-template-columns:1fr}.point-control-grid{grid-template-columns:1fr 1fr}.lab-controls>.tabs,.lab-controls>#prediction-controls,.lab-controls>#law-controls,.lab-controls>#footprint-controls{grid-column:1/-1}.prediction-stats{grid-template-columns:1fr 1fr}.vector-meta{grid-template-columns:1fr}.inside-grid .card{padding:14px}.trace-formula{font-size:12px}.trace-formula strong{font-size:18px}.hero-art{max-height:260px}.compare-grid .diagram{max-height:260px}.lab-caption{min-height:0}.trace-scroll th,.trace-scroll td{padding:8px 10px}.state-hint{min-height:0}}
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="章节导航"><div class="nav-inner"><a class="brand" href="#top"><span>◈</span> COLLISION / DOCKING</a><div class="nav-links"><a href="#frames">时空坐标</a><a href="#prediction">预测方法</a><a href="#laboratory">轨迹实验</a><a href="#inside">点与多边形</a><a href="#counting">累计计数</a><a href="#data">数据策略</a><a href="#parameters">参数索引</a></div></div></nav>
+<main id="top">
+<header class="hero"><div><div class="eyebrow">Navigation notes · 02 / interactive edition</div><h1>沿预测轨迹，<br>检查机体将覆盖的点。</h1><p>先把测量统一到本轮机器人坐标系，再用同一控制律预测未来运动。沿轨迹放置 footprint，累计被覆盖的障碍点：每个输入点，只计一次。</p><div class="pills"><span class="pill">前向预测</span><span class="pill">空间采样</span><span class="pill">射线奇偶判定</span><span class="pill">累计去重</span></div></div>
+<svg class="hero-art" viewBox="0 0 540 320" role="img" aria-label="沿弯曲预测轨迹放置多边形轮廓并检查障碍点">
+<defs><pattern id="hero-grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#dce4ec" stroke-width=".6"/></pattern></defs>
+<rect x="12" y="12" width="516" height="296" rx="24" fill="url(#hero-grid)"/><path d="M70 240C170 240 185 95 300 95H460" fill="none" stroke="#256f79" stroke-width="3"/>
+<g fill="#eaf3f580" stroke="#256f79" stroke-width="1.5"><rect x="42" y="216" width="56" height="48" rx="3"/><rect x="113" y="173" width="56" height="48" rx="3" transform="rotate(-40 141 197)"/><rect x="172" y="112" width="56" height="48" rx="3" transform="rotate(-35 200 136)"/><rect x="244" y="72" width="56" height="48" rx="3" transform="rotate(-8 272 96)"/><rect x="328" y="71" width="56" height="48" rx="3"/><rect x="412" y="71" width="56" height="48" rx="3"/></g>
+<g fill="#416bd0"><circle cx="105" cy="111" r="4"/><circle cx="124" cy="90" r="4"/><circle cx="308" cy="173" r="4"/><circle cx="321" cy="182" r="4"/><circle cx="388" cy="201" r="4"/></g>
+<g fill="#cb592d"><circle cx="195" cy="136" r="5"/><circle cx="205" cy="129" r="5"/><circle cx="217" cy="140" r="5"/><circle cx="274" cy="89" r="5"/><circle cx="284" cy="101" r="5"/><circle cx="341" cy="84" r="5"/></g>
+<text x="48" y="285" fill="#526b7d" font-size="13">本轮 base · 起点</text><text x="283" y="45" fill="#cb592d" font-size="13">6 个不同输入点 &gt; 5</text><text x="306" y="258" fill="#256f79" font-size="12" letter-spacing="2">PREDICT → SAMPLE → COUNT</text>
+</svg></header>
+
+<section id="frames"><div class="section-head"><span class="section-num">01</span><div><h2>同一个参考系，容纳旧测量与未来轨迹</h2><p>复用前一页的时空变换图。目标和每个传感器障碍点都先按测量时刻进入 odom，再转换到本轮 base；整条预测轨迹也以这个固定的本轮 base 为参考。</p></div></div>
+<div class="tree"><b>odom</b><span>轮速里程计 · 随时间变化<br><strong>────────→</strong></span><b>base_link</b><span>安装外参 · 固定<br><strong>────────→</strong></span><b>lidar</b></div>
+<div class="grid2"><div class="card"><div class="eyebrow">Measurement at 9 s</div><h3>历史观测，用历史 TF 固定</h3><p>当前时间是 10 秒，消息时间戳是 9 秒，变换仍取 <b>9 秒的 odom → base_link</b>，再组合固定的 base_link → lidar 外参。</p><div class="formula">p<sub>odom</sub> = T<sub>odom,base</sub>(9)<br>　× T<sub>base,lidar</sub> × p<sub>lidar</sub>(9)</div><p class="small">图中仍用一个 target 演示。对点云中的每个点，同样应用这个变换；查不到历史 TF 时抛出 DataUnavailable，不用当前 TF 替代。</p></div>
+<div class="card"><div class="eyebrow">Robot state at 10 s</div><h3>从本轮机器人，重新观察它</h3><div class="formula">p<sub>base(10)</sub> = T<sub>odom,base</sub>(10)<sup>−1</sup><br>　× p<sub>odom</sub></div><p>本轮机器人位姿来自 Server 的最新可用 TF。转换后，点的位置固定在 <b>base(10)</b>；模拟机器人会沿预测轨迹移动，参考系本身不会跟着模拟运动。</p><p class="small">目标可缓存到 odom；碰撞模块则每轮从传感器消息快照计算障碍点。这里假设障碍在一次预测期间静止，不预测它们的运动。</p></div></div>
+<div class="card" style="margin-top:22px"><div class="control-row"><label for="tf-time">移动机器人时间</label><input id="tf-time" type="range" min="9" max="10" step=".01" value="10"><output id="tf-time-value">10.00 s</output><button id="tf-nine">回到 9 秒</button><button id="tf-ten">前进到 10 秒</button><label><input id="tf-wrong" type="checkbox"> 对比误用当前 TF</label></div><div class="svg-wrap"><svg id="tf-svg" class="diagram" viewBox="0 0 1100 360" role="img" aria-label="使用历史 TF 固定测量，再计算当前相对位置"></svg></div>
+<div class="legend"><span style="--key:#99a9b5">9 秒机器人</span><span>本轮机器人</span><span style="--key:#cb592d">固定目标 / 障碍点</span><span style="--key:#416bd0">lidar 测量</span></div><div class="numeric"><div><label>lidar(9) 中的测量</label><output id="tf-measure"></output></div><div><label>odom 中的固定位置</label><output id="tf-fixed"></output></div><div><label>本轮 base 中的相对位置</label><output id="tf-local"></output></div></div></div>
+<div class="note">开始检查的条件：控制器处于 <b>Approaching</b>、碰撞数据源已配置且激活、机器人原点到<b>真实目标</b>的 XY 距离大于 collision_check_distance。其他阶段和近距离接触区域会跳过此检查。</div>
+</section>
+
+<section id="prediction"><div class="section-head"><span class="section-num">02</span><div><h2>每一步，都重新询问同一条控制律</h2><p>预测器只负责模拟位姿的推进，控制器通过回调提供速度。预测从 (0, 0, 0) 开始，真实目标保持在本轮 base 中不动。</p></div></div>
+<div class="callback-flow"><div class="flow-step"><em>01 / TRANSFORM</em><b>计算模拟相对目标</b><span>用模拟机器人位姿取逆，把真实 target 转到模拟机体坐标系。</span></div><div class="flow-step"><em>02 / CALLBACK</em><b>调用控制器回调</b><span>先重新计算 virtualTarget，再用 Graceful 控制律求 v、ω。</span></div><div class="flow-step"><em>03 / INTEGRATE</em><b>积分一个控制周期</b><span>dt = 1 / controller_frequency，直线或圆弧积分。</span></div><div class="flow-step"><em>04 / SAMPLE</em><b>按累计弧长采样</b><span>满足间距时保存检测位姿；起点与终点始终保留。</span></div><div class="flow-step"><em>05 / REPEAT</em><b>检查终止条件</b><span>进入真实目标距离门限即停止，否则回到第 1 步，直到步数用尽。</span></div></div>
+<div class="grid2"><div class="card"><h3>预测与控制，通过回调连接</h3><div class="formula">simulated_target = inverse(simulated_robot) × target<br><br>control(simulated_target):<br>　virtual = virtualTarget(simulated_target)<br>　return graceful_command(virtual)<br><br>next_pose = integrate(pose, v, ω, dt)</div><p class="small">回调使用同一套控制参数和限幅。不调用完整任务状态机，不切换真实阶段，也不递归执行碰撞检查。不能把起点的一次速度或一个固定虚拟目标沿用到整条轨迹。</p></div>
+<div class="card"><h3>时间步长固定，预测长度不固定</h3><p>每步内速度视为常量。直线运动使用 v·dt；转弯使用圆弧积分，同时支持正向和倒车。</p><div class="formula">ω ≠ 0：<br>x′ = x + (v/ω)[sin(ψ + ωdt) − sin ψ]<br>y′ = y + (v/ω)[cos ψ − cos(ψ + ωdt)]<br>ψ′ = wrap(ψ + ωdt)</div><p class="small">预测到真实目标距离 &lt; collision_check_distance 为止。默认 20 Hz、200 步，最多模拟 10 秒；步数耗尽后使用已有轨迹，<b>不抛出未收敛异常</b>。</p></div></div>
+</section>
+
+<section id="laboratory"><div class="section-head"><span class="section-num">03</span><div><h2>一条积分轨迹，多种 footprint 采样</h2><p>先回放预测，再切换到逐个计数。调整控制律会重新预测；调整 spacing、点数阈值或 footprint，只改变采样和几何检查，不重新生成积分轨迹。</p></div></div>
+<div class="card lab"><div class="lab-bar"><div><span class="eyebrow">Prediction & coverage laboratory</span><br><b>预测与碰撞实验</b></div><div class="tabs" role="group" aria-label="仿真模式"><button id="mode-predict" aria-pressed="true">① 前向预测</button><button id="mode-count" aria-pressed="false">② 逐个计数</button><button id="lab-reset-all">恢复初值</button></div></div>
+<div class="lab-body"><div class="lab-plot"><div class="lab-subhead"><span class="status" id="prediction-status"></span><label class="small" for="obstacle-scene">障碍点场景 <select id="obstacle-scene"><option value="distributed">分布在沿途</option><option value="five">起点内恰好 5 点</option><option value="six">起点内 6 点</option><option value="overlap">不同传感器重叠观测</option><option value="clear">无障碍点</option></select></label></div>
+<div class="svg-wrap"><svg id="lab-svg" class="diagram" viewBox="0 0 820 500" role="img" aria-label="同一预测轨迹上的积分点、采样 footprint 和传感器障碍点"></svg></div><div class="legend"><span>积分轨迹 / 当前 footprint</span><span style="--key:#99a9b5">其他采样 footprint</span><span style="--key:#416bd0">未计数的输入点</span><span style="--key:#d39b35">本轮新增点</span><span style="--key:#cb592d">此前已计数点</span><span style="--key:#8161b0">虚拟目标（预测时）</span></div>
+<div class="transport"><button id="lab-play" class="primary">▶ 播放预测</button><button id="lab-step">单步</button><button id="lab-home">回到起点</button><label class="small" for="lab-speed">倍率</label><select id="lab-speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select><button id="lab-export">下载 SVG</button></div>
+<div class="seek"><label class="visually-hidden" for="lab-seek">仿真进度</label><input type="range" id="lab-seek" min="0" max="1" step="1" value="0"><output id="lab-progress"></output></div>
+<div class="prediction-stats"><div class="metric"><span>积分步数</span><b id="stat-dense"></b></div><div class="metric"><span>采样 footprint 数</span><b id="stat-samples"></b></div><div class="metric"><span>当前累计 / 阈值</span><b id="stat-count"></b></div><div class="metric"><span>当前真实目标距离</span><b id="stat-distance"></b></div></div>
+<div class="state-hint"><span class="status" id="coverage-status"></span><p id="lab-caption" class="lab-caption" aria-live="polite"></p></div>
+<div id="point-ledger" class="count-ledger" aria-label="每个输入点的计数状态"></div>
+<p class="small">输入点用圆形表示 scan、菱形表示 pointcloud。下表预先列出本次检查记录；计数模式按顺序回放并高亮当前行。</p>
+<div class="trace-scroll"><table><thead><tr><th>采样序号</th><th>对应积分步</th><th>跳过已计点</th><th>本轮新增</th><th>累计</th></tr></thead><tbody id="trace-body"></tbody></table></div>
+</div><aside class="lab-controls" aria-label="预测与检测参数">
+<div class="control-section">采样与判定 · 不改变积分轨迹</div><div id="sampling-controls" style="display:contents"></div>
+<div class="control-section">预测范围</div><div id="prediction-controls"></div>
+<div class="checks"><label><input id="lab-lookahead" type="checkbox" checked> 动态虚拟目标</label><label><input id="lab-backward" type="checkbox"> 倒车</label></div>
+<details><summary>Graceful 控制律参数</summary><div id="law-controls"></div></details>
+<details><summary>真实目标位姿（本轮 base）</summary><div id="target-controls"></div><button id="target-forward">前进场景</button> <button id="target-reverse">倒车场景</button></details>
+<details><summary>动态 footprint 演示</summary><div id="footprint-controls"></div><p class="small">长、宽滑条只用于构造演示矩形；运行时通过 footprint 字符串或 Polygon 话题配置顶点。</p></details>
+<p class="small">演示点已通过时效、TF 和高度过滤。图中运动是<b>预测过程</b>，不会发送速度。点数超过阈值时，真实系统在速度发布前终止任务，返回 Controller 异常 4728。</p>
+</aside></div><div class="wide-note">采样累计距离使用 Σ|v|dt，达到 spacing 后清零；不在积分步内插值，不按旋转角度增加采样点。间距实际可能略大于配置值。离散 footprint 是近似覆盖，不是连续扫掠区域。</div></div>
+<div style="margin:24px 0 16px"><h3>保持轨迹不变，比较三种采样间距</h3><p class="small">三个视图共享上方同一条积分轨迹与同一 footprint。改变间距不改变路径形状、积分步数或预测终点；它改变参与碰撞判断的位置集合。</p></div>
+<div class="compare-grid" id="spacing-comparison"></div>
+</section>
+
+<section id="inside"><div class="section-head"><span class="section-num">04</span><div><h2>一个点，怎样判定在 footprint 里面？</h2><p>先把障碍点逆变换到模拟机体坐标系，让 footprint 回到原点。再从点向 +X 发出射线，计算与多边形边的有效交点。拖动左图中的点，或使用滑条观察。</p></div></div>
+<div class="inside-grid"><div class="card"><h3>本轮 base：移动的 footprint</h3><div class="svg-wrap"><svg id="inside-world" class="diagram inside-svg" viewBox="0 0 540 370" role="img" aria-label="可拖动障碍点，观察它相对于旋转平移 footprint 的位置"></svg></div><p class="small">橙色点固定在本轮 base 中；青色多边形表示预测机器人在该位姿的轮廓。拖动点不会改变多边形。</p></div>
+<div class="card"><h3>模拟机体：固定的多边形</h3><div class="svg-wrap"><svg id="inside-local" class="diagram" viewBox="0 0 540 370" role="img" aria-label="点转换到模拟机体坐标系后的向右射线、有效交点与多边形边"></svg></div><span class="status" id="inside-status"></span><p class="small" id="inside-rule"></p></div></div>
+<div class="card" style="margin-top:20px"><div class="control-row"><label for="inside-shape">多边形</label><select id="inside-shape" class="small-select"><option value="rectangle">默认矩形</option><option value="concave">凹多边形</option></select><button id="point-inside">点放内部</button><button id="point-outside">点放外部</button><button id="point-boundary">点放边界</button></div><div class="point-control-grid" id="inside-controls"></div>
+<div class="vector-meta"><div><label>当前点 · 本轮 base</label><output id="point-world-value"></output></div><div><label>逆变换后的点 · 模拟机体</label><output id="point-local-value"></output></div></div>
+<div class="control-row"><label for="edge-index">逐边观察</label><input type="range" id="edge-index" min="0" max="4" step="1" value="0"><output id="edge-value"></output><button id="next-edge">下一条边</button></div>
+<div class="table-wrap"><table><thead><tr><th>边</th><th>跨过射线高度？</th><th>交点 x</th><th>位于点右侧？</th><th>参与计数</th></tr></thead><tbody id="edge-body"></tbody></table></div></div>
+<div class="grid2" style="margin-top:22px"><div class="card"><h3>平移旋转多边形 ↔ 逆变换障碍点</h3><div class="formula">dx = point.x − pose.x<br>dy = point.y − pose.y<br><br>x<sub>local</sub> = cos ψ · dx + sin ψ · dy<br>y<sub>local</sub> = −sin ψ · dx + cos ψ · dy</div><p>这与把 footprint 变换到预测位姿再判断点，是同一个几何问题。保持多边形不动，代码只需转换每个待检查点。</p></div>
+<div class="card"><h3>奇偶规则与边界优先</h3><ol class="steps"><li><b>先判边界</b>：点在线段上，直接视为占用。</li><li><b>再看交叉</b>：仅当两端点分处射线高度两侧时，计算交点；交点在点右侧才计数。</li><li><b>看奇偶</b>：奇数次在内部，偶数次在外部。支持合法凹多边形。</li></ol><p class="small">使用 (a.y &gt; p.y) != (b.y &gt; p.y) 的半开区间规则，避免射线穿过顶点时重复计数。水平边不参与射线交叉，但仍参与边界判断。</p></div></div>
+<div class="note">有效 footprint 至少包含三个有限顶点，不能有零长度边、零面积或自交；顺时针和逆时针均可。最后一条边会自动闭合，末尾不应重复第一个顶点。初始配置非法会导致配置失败，动态更新非法则保留上一个有效轮廓。</div>
+</section>
+
+<section id="counting"><div class="section-head"><span class="section-num">05</span><div><h2>看整条轨迹的累计点数，每个输入只计一次</h2><p>阈值作用于全部采样 footprint 覆盖点的并集。一个点第一次落入轮廓就标记 used，后续 footprint 跳过它，不重复判断和计数。</p></div></div>
+<div class="card"><div class="union-controls" role="group" aria-label="累计计数步骤"><button data-union="0" aria-pressed="true">① 起点：A、B</button><button data-union="1" aria-pressed="false">② 下一处：B、C</button><button data-union="2" aria-pressed="false">③ 再下一处：C、D、E、F</button></div>
+<svg id="union-svg" class="diagram" viewBox="0 0 1000 280" role="img" aria-label="三个重叠 footprint 中累计不同点的示意"></svg><div class="trace-formula" id="union-summary"></div><p class="small">第 2 个 footprint 的 B、以及第 3 个 footprint 的 C 都已计数，所以新增数量依次为 2、1、3。累计 6 &gt; collision_points=5，触发碰撞风险。</p></div>
+<div class="grid2" style="margin-top:22px"><div class="card"><h3>去重依据是输入点索引</h3><p>同一个输入点在相邻 footprint 中反复出现，只算一次。不同传感器观测到同一位置，仍是不同输入，分别计数；同一消息中重复的点记录也不做空间去重。</p><p>每轮检查重新建立 used，不跨实际控制周期累计。点云与 scan 的点可以共同达到阈值。</p><div class="note">上方实验选择“不同传感器重叠观测”，圆形与菱形表示同位置的不同输入记录。</div></div>
+<div class="card"><h3>严格超过，立即停止</h3><div class="formula">if used[i]：跳过<br>if inside(point[i], footprint_at_pose)：<br>　used[i] = true<br>　count += 1<br>　if count &gt; collision_points：报告碰撞</div><p>阈值为 5 时，恰好 5 点不会触发，第 6 点才触发。检测会立即返回，后面的点和 footprint 不再访问。因此异常中的数量通常是阈值 + 1，而不是整条轨迹的全部覆盖点数。</p></div></div>
+</section>
+
+<section id="data"><div class="section-head"><span class="section-num">06</span><div><h2>进入几何检测之前，先处理数据</h2><p>每个源保留最新消息，检测时取得快照。各源独立做时效过滤，不跨源同步，也不合并同一位置的点。</p></div></div>
+<div class="card table-wrap"><table class="data-table"><thead><tr><th>情况</th><th>处理规则</th><th>对任务的影响</th></tr></thead><tbody>
+<tr><td>尚无消息 / 超过 stale_tolerance</td><td>跳过该源，不查其 TF</td><td>不因这一项而终止；所有源无有效点时，也不自动报告碰撞</td></tr>
+<tr><td>有效消息的历史 TF 不可用</td><td>抛出 DataUnavailable</td><td>Server 停车限时等待，连续超时后返回数据不可用 4724</td></tr>
+<tr><td>LaserScan</td><td>有限且在 range_min / range_max 内的距离转 XYZ，再变换坐标</td><td>整帧使用 header 时间；不做逐束运动补偿，不应用点云高度过滤</td></tr>
+<tr><td>PointCloud2</td><td>读取 FLOAT32 / FLOAT64 XYZ，变换到本轮 base 后按 Z 过滤</td><td>保留 min_height ≤ Z ≤ max_height；非有限点跳过，非法字段或布局按 Controller 异常处理</td></tr>
+<tr><td>有效动态 footprint</td><td>Polygon 顶点约定在 base_frame，无 header，不做 TF 变换</td><td>替换当前轮廓并跨任务保留；非法更新警告并忽略</td></tr>
+<tr><td>任务激活 / 结束</td><td>激活时创建订阅，结束后销毁并清空传感器缓存</td><td>仅任务期间接收；代次标记阻止旧回调污染新任务</td></tr>
+</tbody></table></div>
+<div class="note">有限预测 + 离散采样提供的是当前已检查范围内的结果。减小 spacing 通常增加计算量，但不等同于连续碰撞检测；大角度旋转没有单独的角度采样，步数耗尽后的更远路径也没有被检查。点数阈值还受传感器密度、过滤和启用源数量影响。</div>
+</section>
+
+<section id="parameters"><div class="section-head"><span class="section-num">07</span><div><h2>参数按用途归类</h2><p>下表采用代码默认值。控制器实例以 docking.graceful 为例，传感器参数再加源 ID。真实运行在 configure 时读取参数；页面滑条仅改变浏览器演示。</p></div></div>
+<div class="filterbar"><button data-group="全部" aria-pressed="true">全部</button><button data-group="预测与采样" aria-pressed="false">预测与采样</button><button data-group="轮廓与计数" aria-pressed="false">轮廓与计数</button><button data-group="传感器" aria-pressed="false">传感器</button><button data-group="控制律" aria-pressed="false">控制律</button><button data-group="坐标与恢复" aria-pressed="false">坐标与恢复</button><label class="visually-hidden" for="parameter-search">搜索参数</label><input id="parameter-search" class="search" type="search" placeholder="搜索参数名或作用…"></div>
+<div class="card" style="padding:0;overflow:hidden"><div class="table-wrap"><table><thead><tr><th>分类 / 参数</th><th>代码默认值</th><th>含义与约束</th></tr></thead><tbody id="parameter-body"></tbody></table></div></div><p id="parameter-count" class="small"></p>
+<details class="card"><summary>配置示例：启用 scan 和点云</summary><pre class="formula">docking_server:
+  ros__parameters:
+    base_frame: base_link
+    odom_frame: odom
+    docking:
+      controller_frequency: 20.0
+      graceful:
+        collision_check_distance: 0.1
+        collision_check_spacing: 0.05
+        max_prediction_steps: 200
+        collision_points: 5
+        footprint: "[[0.265, 0.245], [0.265, -0.245], [-0.265, -0.245], [-0.265, 0.245]]"
+        footprint_topic: dynamic_footprint
+        collision_sources: [front_scan, depth_points]
+        front_scan:
+          type: scan
+          topic: scan
+          stale_tolerance: 2.0
+        depth_points:
+          type: pointcloud
+          topic: points
+          stale_tolerance: 2.0
+          min_height: 0.0
+          max_height: 2.0</pre><p class="small">这是补充到现有插件配置中的片段。数据源 ID 只在 collision_sources 列表中启用；仅添加参数块不会自动创建数据源。</p></details>
+</section>
+<footer class="footer"><div>COLLISION / NAV2 DOCKING<br>SVG + JavaScript · 无网络依赖 · 不连接 ROS</div><div><a href="graceful.html">Graceful 交互说明</a><a href="collision_checker.md">碰撞检测详细文档</a><a href="graceful_controller.md">控制器详细文档</a><p>回调、积分、采样及计数规则与当前 CollisionChecker 对齐；仿真使用二维静态障碍点。</p></div></footer>
+</main>
+<noscript><p class="note">请启用 JavaScript 查看互动图解和仿真。文字说明与公式可离线阅读。</p></noscript>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const C = {teal:"#087f83",orange:"#cb592d",blue:"#416bd0",purple:"#8161b0",gray:"#99a9b5",ink:"#182f42",line:"#dce4ec"};
+const PI=Math.PI, wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), deg=a=>a*180/PI, rad=a=>a*PI/180;
+const fmt=(v,n=2)=>Number.isFinite(v)?(Math.abs(v)<.5*10**(-n)?0:v).toFixed(n):"—";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const forward=(pose,p)=>({x:pose.x+Math.cos(pose.yaw)*p.x-Math.sin(pose.yaw)*p.y,y:pose.y+Math.sin(pose.yaw)*p.x+Math.cos(pose.yaw)*p.y,yaw:wrap(pose.yaw+(p.yaw||0))});
+const relative=(pose,p)=>{const x=p.x-pose.x,y=p.y-pose.y,c=Math.cos(pose.yaw),s=Math.sin(pose.yaw);return{x:c*x+s*y,y:-s*x+c*y,yaw:wrap(p.yaw-pose.yaw)};};
+function virtualTarget(t,p){
+  if(!p.lookahead)return {...t};
+  const dx=Math.cos(t.yaw),dy=Math.sin(t.yaw),b=dx*t.x+dy*t.y,disc=b*b-(t.x*t.x+t.y*t.y-p.L*p.L);
+  let a=-b;
+  if(disc>=0){const r=Math.sqrt(disc),t1=-b-r,t2=-b+r;a=Math.abs(t1)<Math.abs(t2)?t1:t2;}
+  return{x:t.x+a*dx,y:t.y+a*dy,yaw:t.yaw};
+}
+function curvature(t,p){
+  const r=Math.hypot(t.x,t.y);if(r<1e-6)return 0;
+  const s=Math.atan2(-t.y,t.x)+(p.backward?PI:0),phi=wrap(t.yaw+s),delta=wrap(s);
+  const k=-(p.kDelta*(delta-Math.atan(-p.kPhi*phi))+(1+p.kPhi/(1+(p.kPhi*phi)**2))*Math.sin(delta))/r;
+  return p.backward?-k:k;
+}
+function command(t,p){
+  const r=Math.hypot(t.x,t.y),k=curvature(t,p);if(r<1e-6)return{v:0,w:0,k:0};
+  const v=(p.backward?-1:1)*Math.min(p.vmax/(1+p.beta*Math.abs(k)**p.lambda),p.vmax*r/p.slowdown);
+  const w=Math.max(-p.wmax,Math.min(p.wmax,k*v));return{v:Math.abs(k)>1e-12?w/k:v,w,k};
+}
+function integrate(pose,v,w,dt){
+  const next={...pose};
+  if(Math.abs(w)<1e-9){next.x+=v*dt*Math.cos(pose.yaw);next.y+=v*dt*Math.sin(pose.yaw);}
+  else{next.x+=v/w*(Math.sin(pose.yaw+w*dt)-Math.sin(pose.yaw));next.y+=v/w*(Math.cos(pose.yaw)-Math.cos(pose.yaw+w*dt));}
+  next.yaw=wrap(pose.yaw+w*dt);return next;
+}
+
+// 所有图形均为 SVG；输出图使用显式样式，可单独导出。
+const line=(x1,y1,x2,y2,color=C.line,width=1,dash="")=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+color+'" stroke-width="'+width+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+'/>';
+const text=(x,y,t,color=C.ink,size=13,anchor="start")=>'<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="'+size+'" text-anchor="'+anchor+'" font-family="system-ui,sans-serif">'+esc(t)+'</text>';
+const circle=(x,y,r,color,fill="none",width=2)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+color+'" stroke-width="'+width+'"/>';
+function arrow(x,y,ex,ey,color,width=2){
+  const a=Math.atan2(ey-y,ex-x),l=7;
+  return line(x,y,ex,ey,color,width)+'<path d="M'+(ex-l*Math.cos(a-.5))+','+(ey-l*Math.sin(a-.5))+'L'+ex+','+ey+'L'+(ex-l*Math.cos(a+.5))+','+(ey-l*Math.sin(a+.5))+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/>';
+}
+function robot(x,y,yaw,scale=1,color=C.teal,opacity=1){
+  return '<g opacity="'+opacity+'" transform="translate('+x+' '+y+') rotate('+(-deg(yaw))+') scale('+scale+')"><rect x="-25" y="-21" width="50" height="42" rx="7" fill="white" stroke="'+color+'" stroke-width="2"/><rect x="-16" y="-24" width="22" height="5" rx="2" fill="'+color+'"/><rect x="-16" y="19" width="22" height="5" rx="2" fill="'+color+'"/>'+arrow(-12,0,18,0,color,2)+'</g>';
+}
+function targetSymbol(x,y,yaw,scale=1){return circle(x,y,7,C.orange,"#fff",2)+arrow(x,y,x+35*scale*Math.cos(yaw),y-35*scale*Math.sin(yaw),C.orange,2);}
+function mapper(box,width,height,pad=45){
+  const scale=Math.min((width-2*pad)/(box.maxX-box.minX),(height-2*pad)/(box.maxY-box.minY));
+  const ox=width/2-(box.minX+box.maxX)*scale/2,oy=height/2+(box.minY+box.maxY)*scale/2;
+  return{scale,p:p=>({x:ox+p.x*scale,y:oy-p.y*scale})};
+}
+function grid(m,box,width,height,step=.5){
+  const precision=step>=1?0:Math.abs(step*10-Math.round(step*10))<1e-8?1:2;
+  let s='<rect width="'+width+'" height="'+height+'" fill="#fcfdff"/>';
+  for(let x=Math.ceil(box.minX/step)*step;x<=box.maxX;x+=step){const a=m.p({x,y:box.minY}),b=m.p({x,y:box.maxY});s+=line(a.x,a.y,b.x,b.y,C.line,.7)+text(a.x,height-9,fmt(x,precision),"#78909e",10,"middle");}
+  for(let y=Math.ceil(box.minY/step)*step;y<=box.maxY;y+=step){const a=m.p({x:box.minX,y}),b=m.p({x:box.maxX,y});s+=line(a.x,a.y,b.x,b.y,C.line,.7)+text(8,a.y+3,fmt(y,precision),"#78909e",10);}
+  return s;
+}
+function pathOf(poses,m,color,width=2,dash=""){
+  if(!poses.length)return"";
+  return '<path d="'+poses.map((p,i)=>{const q=m.p(p);return(i?"L":"M")+q.x.toFixed(2)+","+q.y.toFixed(2);}).join(" ")+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" stroke-linejoin="round" stroke-linecap="round"'+(dash?' stroke-dasharray="'+dash+'"':"")+'/>';
+}
+function arc(cx,cy,r,a,b,color,label){
+  const pts=[];for(let i=0;i<=24;i++){const q=a+(b-a)*i/24;pts.push({x:cx+r*Math.cos(q),y:cy-r*Math.sin(q)});}
+  const mid=(a+b)/2;
+  return '<polyline points="'+pts.map(p=>p.x+","+p.y).join(" ")+'" fill="none" stroke="'+color+'" stroke-width="2"/>'+text(cx+(r+15)*Math.cos(mid),cy-(r+15)*Math.sin(mid),label,color,16,"middle");
+}
+function renderTF(){
+  const narrow=window.innerWidth<780;
+  $("tf-svg").setAttribute("viewBox",narrow?"0 0 560 720":"0 0 1100 360");
+  const t=Number($("tf-time").value),u=t-9,old={x:1,y:0,yaw:0},now={x:1+.8*u,y:.15*u,yaw:rad(20*u)},mount={x:.3,y:0,yaw:0},meas={x:2.7,y:1,yaw:0};
+  const lidar9=forward(old,mount),fixed=forward(lidar9,meas),local=relative(now,fixed),wrong=forward(forward(now,mount),meas);
+  const leftBox={minX:0,maxX:5.4,minY:-.6,maxY:2},m=mapper(leftBox,560,335,38),p9=m.p(old),pn=m.p(now),pl=m.p(lidar9),pt=m.p(fixed);
+  let s=grid(m,leftBox,560,360,1)+text(22,26,"固定参考：odom",C.ink,15);
+  s+=arrow(pl.x,pl.y,pt.x,pt.y,C.blue,1.5)+robot(p9.x,p9.y,0,.7,C.gray,.65)+robot(pn.x,pn.y,now.yaw,.7);
+  s+=circle(pl.x,pl.y,4,C.blue,C.blue)+targetSymbol(pt.x,pt.y,0);
+  s+=text(p9.x-12,p9.y+47,"base(9)",C.gray,12)+text(pn.x+14,pn.y+27,"base("+fmt(t)+")",C.teal,12)+text(pt.x-18,pt.y-18,"固定目标 (4, 1)",C.orange,13);
+  if($("tf-wrong").checked){const w=m.p(wrong);s+=line(pt.x,pt.y,w.x,w.y,"#c44153",2,"5 4")+circle(w.x,w.y,8,"#c44153")+text(w.x-10,w.y-16,"错误目标漂移","#c44153",12,"end");}
+  s+=narrow?line(20,360,540,360,C.line):line(560,18,560,340,C.line);
+  const box={minX:-.5,maxX:4.4,minY:-1.3,maxY:1.6},mr=mapper(box,540,335,50),a=mr.p({x:0,y:0}),b=mr.p(local);
+  let right=grid(mr,box,540,360,1)+text(22,26,"本轮参考：base("+fmt(t)+")",C.ink,15);
+  right+=arrow(a.x,a.y,a.x+70,a.y,C.teal)+arrow(a.x,a.y,a.x,a.y-70,C.teal)+text(a.x+75,a.y+5,"x",C.teal)+text(a.x-15,a.y-70,"y",C.teal);
+  right+=arrow(a.x,a.y,b.x,b.y,C.blue,2)+robot(a.x,a.y,0,.65)+targetSymbol(b.x,b.y,local.yaw)+text(b.x-10,b.y-22,"当前相对目标",C.orange,12);
+  s+='<g transform="'+(narrow?"translate(10 360)":"translate(560 0)")+'">'+right+'</g>';
+  $("tf-svg").innerHTML=s;$("tf-time-value").textContent=fmt(t)+" s";
+  $("tf-measure").textContent="(2.70, 1.00) m · yaw 0°";$("tf-fixed").textContent="(4.00, 1.00) m · stamp 9 s";
+  $("tf-local").textContent="("+fmt(local.x)+", "+fmt(local.y)+") m · "+fmt(deg(local.yaw),1)+"°";
+}
+$("tf-time").addEventListener("input",renderTF);$("tf-wrong").addEventListener("change",renderTF);
+window.addEventListener("resize",renderTF);
+$("tf-nine").onclick=()=>{$("tf-time").value=9;renderTF();};$("tf-ten").onclick=()=>{$("tf-time").value=10;renderTF();};
+
+const defaultConfig={kPhi:2,kDelta:1,beta:.4,lambda:2,vmax:.15,wmax:.5,slowdown:.25,L:.5,lookahead:true,backward:false,tx:1,ty:.25,tyaw:0,frequency:20,maxSteps:200,distance:.1,spacing:.05,threshold:5,length:.53,width:.49};
+const footprintOf=p=>[{x:p.length/2,y:p.width/2},{x:p.length/2,y:-p.width/2},{x:-p.length/2,y:-p.width/2},{x:-p.length/2,y:p.width/2}];
+const cross=(a,b,p)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
+function onEdge(a,b,p){return Math.abs(cross(a,b,p))<1e-9&&p.x>=Math.min(a.x,b.x)-1e-9&&p.x<=Math.max(a.x,b.x)+1e-9&&p.y>=Math.min(a.y,b.y)-1e-9&&p.y<=Math.max(a.y,b.y)+1e-9;}
+function analyzePoint(p,polygon){
+  let hits=0,boundary=false;
+  const edges=polygon.map((a,i)=>{
+    const b=polygon[(i+1)%polygon.length],edge=onEdge(a,b,p),straddles=(a.y>p.y)!==(b.y>p.y);
+    const x=straddles?a.x+(p.y-a.y)*(b.x-a.x)/(b.y-a.y):null,counts=straddles&&p.x<x;
+    if(edge)boundary=true;if(counts)hits++;
+    return{a,b,index:i,edge,straddles,x,counts};
+  });
+  return{inside:boundary||hits%2===1,boundary,hits,edges};
+}
+function contains(p,polygon){
+  let inside=false;
+  for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+    const a=polygon[j],b=polygon[i];
+    if(onEdge(a,b,p))return true;
+    if((a.y>p.y)!==(b.y>p.y)&&p.x<a.x+(p.y-a.y)*(b.x-a.x)/(b.y-a.y))inside=!inside;
+  }
+  return inside;
+}
+// 调用控制律与轨迹积分独立于采样，修改 spacing 只需重新选择位姿。
+function predictDense(target,control,dt,distance,maxSteps){
+  let pose={x:0,y:0,yaw:0},calls=0;
+  const dense=[{pose:{...pose},step:0,time:0,travel:0,cmd:{v:0,w:0},local:{...target}}];
+  for(let i=0;i<maxSteps;i++){
+    const local=relative(pose,target);
+    if(Math.hypot(local.x,local.y)<distance)return{dense,calls,reason:"distance"};
+    const cmd=control(local);calls++;
+    if(!Number.isFinite(cmd.v)||!Number.isFinite(cmd.w))throw Error("Prediction produced non-finite velocity");
+    pose=integrate(pose,cmd.v,cmd.w,dt);
+    const reached=Math.hypot(target.x-pose.x,target.y-pose.y)<distance;
+    dense.push({pose:{...pose},step:i+1,time:(i+1)*dt,travel:Math.abs(cmd.v)*dt,cmd,local,reached});
+    if(reached)return{dense,calls,reason:"distance"};
+  }
+  return{dense,calls,reason:"limit"};
+}
+function sampleDense(dense,spacing){
+  const samples=[{...dense[0],denseIndex:0}];let travel=0;
+  for(let i=1;i<dense.length;i++){
+    travel+=dense[i].travel;
+    if(travel>=spacing||dense[i].reached||i===dense.length-1){samples.push({...dense[i],denseIndex:i});travel=0;}
+  }
+  return samples;
+}
+// 记录真实提前返回顺序：一旦 count > threshold，不再访问后面的输入点或 footprint。
+function countTrace(points,footprint,path,threshold){
+  const used=Array(points.length).fill(false),trace=[];let count=0,totalChecks=0;
+  for(let j=0;j<path.length;j++){
+    const pose=path[j].pose||path[j],added=[],checked=[],before=used.slice();let skipped=0,stop=false;
+    for(let i=0;i<points.length;i++){
+      if(used[i]){skipped++;continue;}
+      checked.push(i);totalChecks++;
+      if(contains(relative(pose,{...points[i],yaw:0}),footprint)){used[i]=true;count++;added.push(i);if(count>threshold){stop=true;break;}}
+    }
+    trace.push({sampleIndex:j,count,added,checked,skipped,used:used.slice(),before,stop});
+    if(stop)break;
+  }
+  return{trace,count,risk:count>threshold,used,totalChecks};
+}
+function polygonAt(polygon,pose,m,color=C.teal,fill="none",width=1.4,opacity=1){
+  return '<polygon points="'+polygon.map(p=>{const q=m.p(forward(pose,{...p,yaw:0}));return q.x+","+q.y;}).join(" ")+'" fill="'+fill+'" stroke="'+color+'" stroke-width="'+width+'" opacity="'+opacity+'"/>';
+}
+function diamond(x,y,r,color,fill="white"){return '<path d="M'+x+','+(y-r)+'L'+(x+r)+','+y+'L'+x+','+(y+r)+'L'+(x-r)+','+y+'Z" fill="'+fill+'" stroke="'+color+'" stroke-width="1.8"/>';}
+function poseBounds(poses,margin=.5){return{minX:Math.min(...poses.map(p=>p.x))-margin,maxX:Math.max(...poses.map(p=>p.x))+margin,minY:Math.min(...poses.map(p=>p.y))-margin,maxY:Math.max(...poses.map(p=>p.y))+margin};}
+function buildControls(container,specs,values,prefix="p"){
+  $(container).innerHTML=specs.map(a=>'<div class="knob"><label for="'+prefix+'-'+a[0]+'"><span>'+a[1]+'</span><output id="'+prefix+'-out-'+a[0]+'"></output></label><input id="'+prefix+'-'+a[0]+'" type="range" min="'+a[3]+'" max="'+a[4]+'" step="'+a[5]+'" value="'+values[a[0]]+'">'+(a[2]?'<code>'+a[2]+'</code>':"")+'</div>').join("");
+}
+const samplingSpecs=[["spacing","检测位姿间距","collision_check_spacing",.01,.3,.01,2,"m"],["threshold","触发点数阈值","collision_points",0,20,1,0,"点"]];
+const predictionSpecs=[["frequency","控制周期频率","controller_frequency",5,40,1,0,"Hz"],["maxSteps","预测步数上限","max_prediction_steps",1,500,1,0,"步"],["distance","预测终止距离","collision_check_distance",.06,.4,.01,2,"m"]];
+const lawSpecs=[["kPhi","姿态增益","k_phi",.2,6,.1,2],["kDelta","视线增益","k_delta",.2,4,.1,2],["beta","曲率减速","beta",.05,2,.05,2],["lambda","曲率指数","lambda",1,4,.1,1],["vmax","最大线速度","max_linear_velocity",.03,.5,.01,2,"m/s"],["wmax","最大角速度","max_angular_velocity",.1,1.5,.05,2,"rad/s"],["slowdown","距离减速尺度","slowdown_radius",.05,1,.05,2,"m"],["L","预瞄距离","lookahead_distance",.1,1.5,.05,2,"m"]];
+const targetSpecs=[["tx","目标 x","", -1.5,2,.05,2,"m"],["ty","目标 y","",-1,1,.05,2,"m"],["tyaw","目标 yaw","",-180,180,1,0,"°"]];
+const footprintSpecs=[["length","矩形长度","footprint 顶点构造",.2,1,.01,2,"m"],["width","矩形宽度","footprint 顶点构造",.2,1,.01,2,"m"]];
+const allSpecs=[...samplingSpecs,...predictionSpecs,...lawSpecs,...targetSpecs,...footprintSpecs];
+buildControls("sampling-controls",samplingSpecs,defaultConfig);buildControls("prediction-controls",predictionSpecs,defaultConfig);buildControls("law-controls",lawSpecs,defaultConfig);buildControls("target-controls",targetSpecs,defaultConfig);buildControls("footprint-controls",footprintSpecs,defaultConfig);
+function readConfig(){
+  const p={...defaultConfig};for(const a of allSpecs){p[a[0]]=Number($("p-"+a[0]).value);$("p-out-"+a[0]).textContent=fmt(p[a[0]],a[6])+(a[7]?" "+a[7]:"");}
+  p.lookahead=$("lab-lookahead").checked;p.backward=$("lab-backward").checked;return p;
+}
+function writeConfig(p){for(const a of allSpecs)$("p-"+a[0]).value=p[a[0]];$("lab-lookahead").checked=p.lookahead;$("lab-backward").checked=p.backward;}
+function makePoints(scene){
+  if(scene==="clear")return[];
+  const near=[[-.12,-.12],[-.05,.1],[.05,-.05],[.13,.1],[.18,-.12],[.22,.16]];
+  if(scene==="five"||scene==="six")return near.slice(0,scene==="five"?5:6).map((p,i)=>({x:p[0],y:p[1],id:"S"+(i+1),source:"scan"}));
+  if(scene==="overlap")return near.slice(0,3).flatMap((p,i)=>[{x:p[0],y:p[1],id:"S"+(i+1),source:"scan"},{x:p[0],y:p[1],id:"C"+(i+1),source:"cloud"}]);
+  return [[.17,.08],[.35,.25],[.53,.35],[.7,.15],[.85,.33],[1.02,.28],[.2,.65],[.5,-.4],[1.15,.65]].map((p,i)=>({x:p[0],y:p[1],id:(i%3===2?"C":"S")+(i+1),source:i%3===2?"cloud":"scan"}));
+}
+let config,prediction,samples,coverage,points,footprint,labMode="predict",cursor=0,playing=false,lastTime=0,playClock=0,revision=0,labMap,labBox,gateOpen=true;
+function stopLab(){playing=false;$("lab-play").textContent=labMode==="predict"?"▶ 播放预测":"▶ 回放计数";}
+function rebuildPrediction(){
+  stopLab();config=readConfig();const target={x:config.tx,y:config.ty,yaw:rad(config.tyaw)};
+  gateOpen=Math.hypot(target.x,target.y)>config.distance;
+  if(gateOpen)prediction=predictDense(target,t=>command(virtualTarget(t,config),config),1/config.frequency,config.distance,config.maxSteps);
+  else prediction={dense:[{pose:{x:0,y:0,yaw:0},step:0,time:0,travel:0,cmd:{v:0,w:0},local:target}],calls:0,reason:"skipped"};
+  prediction.target=target;revision++;rebuildSampling();
+}
+function rebuildSampling(){
+  stopLab();config=readConfig();footprint=footprintOf(config);points=makePoints($("obstacle-scene").value);
+  samples=sampleDense(prediction.dense,config.spacing);
+  coverage=gateOpen?countTrace(points,footprint,samples,config.threshold):{trace:[],count:0,risk:false,used:[],totalChecks:0};
+  cursor=0;playClock=0;const poses=[...prediction.dense.map(s=>s.pose),prediction.target,...points];
+  labBox=poseBounds(poses,Math.max(.4,config.length*.55,config.width*.55));labMap=mapper(labBox,820,500,46);
+  setupTimeline();renderComparisons();renderLab();
+}
+function setupTimeline(){
+  const max=labMode==="predict"?prediction.dense.length-1:Math.max(0,coverage.trace.length-1);
+  $("lab-seek").max=max;$("lab-seek").value=Math.min(cursor,max);$("lab-play").disabled=!gateOpen;$("lab-step").disabled=!gateOpen;
+}
+function switchMode(mode){stopLab();labMode=mode;cursor=0;playClock=0;stopLab();setupTimeline();renderLab();}
+function renderLab(){
+  const trace=labMode==="count"?coverage.trace[cursor]:null,di=trace?samples[trace.sampleIndex].denseIndex:labMode==="predict"?cursor:0,st=prediction.dense[di],m=labMap;
+  const span=Math.max(labBox.maxX-labBox.minX,labBox.maxY-labBox.minY),gridStep=span>5?1:.25;let s=grid(m,labBox,820,500,gridStep);
+  const target=m.p(prediction.target);s+=circle(target.x,target.y,config.distance*m.scale,C.orange,"#cb592d0a",1)+targetSymbol(target.x,target.y,prediction.target.yaw);
+  s+=pathOf(prediction.dense.map(p=>p.pose),m,C.teal,2);
+  for(const d of prediction.dense){const p=m.p(d.pose);s+=circle(p.x,p.y,1.5,C.teal,C.teal,.4);}
+  samples.forEach((p,i)=>{
+    const active=trace?i===trace.sampleIndex:p.denseIndex===di;
+    s+=polygonAt(footprint,p.pose,m,active?C.teal:C.gray,active?"#087f8310":"none",active?2.5:1,active?1:.32);
+    const q=m.p(p.pose);s+=circle(q.x,q.y,active?4:2.5,active?C.teal:C.gray,active?C.teal:"white",1);
+  });
+  s+=polygonAt(footprint,st.pose,m,C.teal,"#087f8312",2.5);
+  const robotPoint=m.p(st.pose),direction=.2*m.scale;s+=arrow(robotPoint.x,robotPoint.y,robotPoint.x+direction*Math.cos(st.pose.yaw),robotPoint.y-direction*Math.sin(st.pose.yaw),C.teal,2);
+  if(config.lookahead&&labMode==="predict"&&gateOpen){
+    const q=m.p(forward(st.pose,virtualTarget(relative(st.pose,prediction.target),config)));
+    s+=line(robotPoint.x,robotPoint.y,q.x,q.y,C.purple,1,"4 4")+circle(q.x,q.y,5,C.purple,C.purple);
+  }
+  points.forEach((p,i)=>{
+    const q=m.p(p),isNew=trace&&trace.added.includes(i),used=trace&&trace.used[i],color=isNew?"#d39b35":used?C.orange:C.blue;
+    s+=p.source==="cloud"?diamond(q.x,q.y,8,color,"none"):circle(q.x,q.y,4.5,color,color,1.5);
+    if(points.length<11)s+=text(q.x+9,q.y+(p.source==="cloud"?16:-8),p.id,color,11);
+  });
+  s+=text(16,23,"固定参考：本轮 base · 米",C.gray,12)+text(target.x+10,target.y-15,"真实目标",C.orange,12);
+  $("lab-svg").innerHTML=s;
+  $("mode-predict").setAttribute("aria-pressed",String(labMode==="predict"));$("mode-count").setAttribute("aria-pressed",String(labMode==="count"));
+  $("prediction-status").textContent=prediction.reason==="skipped"?"距离门限内 · 跳过检查":prediction.reason==="distance"?"预测进入目标距离门限":"步数耗尽 · 使用已有轨迹";
+  $("stat-dense").textContent=prediction.dense.length-1;$("stat-samples").textContent=samples.length;
+  $("stat-count").textContent=trace?trace.count+" / "+config.threshold:"— / "+config.threshold;
+  $("stat-distance").textContent=fmt(Math.hypot(prediction.target.x-st.pose.x,prediction.target.y-st.pose.y),3)+" m";
+  $("lab-progress").textContent=labMode==="predict"?"第 "+di+" / "+(prediction.dense.length-1)+" 步 · "+fmt(st.time)+" s":"第 "+(trace?cursor+1:0)+" / "+coverage.trace.length+" 个已访问 footprint";
+  const risk=trace&&trace.stop;$("coverage-status").className="status "+(risk?"risk":"safe");
+  $("coverage-status").textContent=!gateOpen?"本轮不调用碰撞检查":labMode==="predict"?"预测阶段 · 尚未累计障碍点":risk?"覆盖点超过阈值 · Controller 异常 4728":cursor===coverage.trace.length-1?"本次检测未超过阈值":"累计中 · 继续下一个 footprint";
+  $("lab-caption").textContent=!gateOpen?"机器人原点到真实目标的距离不大于检查门限，调用入口直接跳过。":
+    labMode==="predict"?"圆点是每个积分位置，多边形是选出的检测位姿。本轮预测回调共调用 "+prediction.calls+" 次，模拟 "+fmt(prediction.dense.at(-1).time)+" 秒。":
+    "此 footprint 跳过 "+trace.skipped+" 个此前已计数的点，新计入 "+trace.added.length+" 个。"+(risk?"达到阈值 + 1 后立即返回；后续点和 footprint 不再检查。":"当前累计 "+trace.count+"，严格大于 "+config.threshold+" 才触发碰撞。");
+  $("point-ledger").innerHTML=points.length?points.map((p,i)=>'<span class="point-token '+(trace&&trace.added.includes(i)?"new":trace&&trace.used[i]?"used":"")+'">'+esc(p.id)+'<small>'+p.source+' · '+(trace&&trace.added.includes(i)?"新增":trace&&trace.used[i]?"已计数":"未计数")+'</small></span>').join(""):'<span class="small">无有效障碍点：不会仅因此报告碰撞。</span>';
+  $("trace-body").innerHTML=coverage.trace.length?coverage.trace.map((t,i)=>'<tr class="'+(trace&&cursor===i?"trace-current":t.stop?"trace-pass":"")+'"><td>'+i+(t.stop?" · 停止":"")+'</td><td>'+samples[i].denseIndex+'</td><td>'+t.skipped+'</td><td>'+t.added.map(j=>esc(points[j].id)).join(", ")+'</td><td>'+t.count+'</td></tr>').join(""):'<tr><td colspan="5">本轮跳过几何检测。</td></tr>';
+  $("lab-seek").value=cursor;
+}
+function renderComparisons(){
+  const widths=[.025,.05,.15];$("spacing-comparison").innerHTML=widths.map((spacing,i)=>{
+    const selected=sampleDense(prediction.dense,spacing),m=mapper(labBox,360,240,25);
+    let s=grid(m,labBox,360,240,1)+pathOf(prediction.dense.map(d=>d.pose),m,C.teal,2);
+    selected.forEach(st=>s+=polygonAt(footprint,st.pose,m,C.teal,"none",1,.3));
+    const q=m.p(prediction.target);s+=targetSymbol(q.x,q.y,prediction.target.yaw,.6);
+    return '<div class="card"><h4><span>'+fmt(spacing,3)+' m</span><span class="small">'+selected.length+' 个 footprint</span></h4><svg class="diagram" viewBox="0 0 360 240" role="img" aria-label="采样间距 '+spacing+' 米的 footprint">'+s+'</svg><p class="small">相同 '+(prediction.dense.length-1)+' 个积分步 · 始终包含起点和终点</p></div>';
+  }).join("");
+}
+[...predictionSpecs,...lawSpecs,...targetSpecs].forEach(a=>$("p-"+a[0]).oninput=rebuildPrediction);
+[...samplingSpecs,...footprintSpecs].forEach(a=>$("p-"+a[0]).oninput=rebuildSampling);
+$("lab-lookahead").onchange=rebuildPrediction;$("lab-backward").onchange=rebuildPrediction;$("obstacle-scene").onchange=rebuildSampling;
+$("mode-predict").onclick=()=>switchMode("predict");$("mode-count").onclick=()=>switchMode("count");
+$("target-forward").onclick=()=>{const p=readConfig();Object.assign(p,{tx:1,ty:.25,tyaw:0,backward:false});writeConfig(p);rebuildPrediction();};
+$("target-reverse").onclick=()=>{const p=readConfig();Object.assign(p,{tx:-1,ty:.25,tyaw:0,backward:true});writeConfig(p);rebuildPrediction();};
+$("lab-reset-all").onclick=()=>{writeConfig(defaultConfig);$("obstacle-scene").value="distributed";labMode="predict";rebuildPrediction();};
+$("lab-play").onclick=()=>{
+  if(playing){stopLab();return;}if(cursor>=Number($("lab-seek").max))cursor=0;
+  playClock=labMode==="predict"?cursor/config.frequency:cursor*.65;lastTime=performance.now();playing=true;$("lab-play").textContent="Ⅱ 暂停";
+};
+$("lab-step").onclick=()=>{stopLab();cursor=Math.min(cursor+1,Number($("lab-seek").max));renderLab();};
+$("lab-home").onclick=()=>{stopLab();cursor=0;renderLab();};
+$("lab-seek").oninput=()=>{stopLab();cursor=Number($("lab-seek").value);renderLab();};
+$("lab-export").onclick=()=>{
+  const svg=$("lab-svg").cloneNode(true);svg.setAttribute("xmlns","http://www.w3.org/2000/svg");svg.setAttribute("width","820");svg.setAttribute("height","500");
+  const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:"image/svg+xml;charset=utf-8"})),a=document.createElement("a");
+  a.href=url;a.download="collision-prediction.svg";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+function frame(now){
+  if(playing){playClock+=Math.min((now-lastTime)/1000,.1)*Number($("lab-speed").value);lastTime=now;
+    cursor=Math.min(Math.floor(playClock*(labMode==="predict"?config.frequency:1/.65)+1e-8),Number($("lab-seek").max));renderLab();
+    if(cursor>=Number($("lab-seek").max))stopLab();
+  }requestAnimationFrame(frame);
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopLab();});
+const pointDefaults={px:.4,py:.25,rx:.3,ry:.1,yaw:35};
+const pointSpecs=[["px","点 x（本轮 base）","",-1,1.6,.01,2,"m"],["py","点 y（本轮 base）","",-.9,1.5,.01,2,"m"],["rx","footprint 中心 x","",-.3,.8,.01,2,"m"],["ry","footprint 中心 y","",-.3,.8,.01,2,"m"],["yaw","footprint yaw","",-180,180,1,0,"°"]];
+buildControls("inside-controls",pointSpecs,pointDefaults,"i");
+const concave=[{x:-.35,y:-.3},{x:.35,y:-.3},{x:.35,y:-.08},{x:.04,y:-.08},{x:.04,y:.3},{x:-.35,y:.3}];
+let worldMap,insideWorldBox,insideSnapshot,dragging=false;
+function readPointConfig(){const p={};for(const a of pointSpecs){p[a[0]]=Number($("i-"+a[0]).value);$("i-out-"+a[0]).textContent=fmt(p[a[0]],a[6])+" "+a[7];}return p;}
+function selectedPolygon(){return $("inside-shape").value==="concave"?concave:footprintOf(defaultConfig);}
+function renderInside(){
+  const p=readPointConfig(),pose={x:p.rx,y:p.ry,yaw:rad(p.yaw)},point={x:p.px,y:p.py,yaw:0},local=relative(pose,point),polygon=selectedPolygon(),analysis=analyzePoint(local,polygon);
+  const selected=Math.min(Number($("edge-index").value),polygon.length);$("edge-index").max=polygon.length;$("edge-index").value=selected;
+  const box=dragging&&insideWorldBox?insideWorldBox:poseBounds([point,...polygon.map(q=>forward(pose,{...q,yaw:0})),{x:0,y:0}],.35);
+  insideWorldBox=box;worldMap=mapper(box,540,370,35);
+  let s=grid(worldMap,box,540,370,.25)+polygonAt(polygon,pose,worldMap,C.teal,"#087f8312",2);
+  const a=worldMap.p(pose),b=worldMap.p(point);s+=arrow(a.x,a.y,a.x+50*Math.cos(pose.yaw),a.y-50*Math.sin(pose.yaw),C.teal,2)+line(a.x,a.y,b.x,b.y,C.orange,1,"4 4")+circle(b.x,b.y,7,C.orange,C.orange);
+  s+=text(b.x+12,b.y-10,"拖动此点",C.orange,12)+text(a.x,a.y+30,"模拟机体原点",C.teal,12,"middle");$("inside-world").innerHTML=s;
+  const lb=poseBounds([local,...polygon],.28);lb.maxX+=.18;const m=mapper(lb,540,370,35),q=m.p(local),zero=m.p({x:0,y:0}),end=m.p({x:lb.maxX,y:local.y});
+  s=grid(m,lb,540,370,.25)+polygonAt(polygon,{x:0,y:0,yaw:0},m,C.teal,"#087f8310",2)+arrow(q.x,q.y,end.x,end.y,C.blue,1.5);
+  for(const e of analysis.edges){
+    const aa=m.p(e.a),bb=m.p(e.b),active=selected===e.index+1;
+    if(active||e.counts||e.edge)s+=line(aa.x,aa.y,bb.x,bb.y,active?C.purple:e.edge?C.orange:"#d39b35",active?4:2.5);
+    if(e.counts){const h=m.p({x:e.x,y:local.y});s+=circle(h.x,h.y,4,"#d39b35","white",2);}
+    s+=text((aa.x+bb.x)/2+7,(aa.y+bb.y)/2-7,"E"+(e.index+1),active?C.purple:C.teal,11);
+  }
+  s+=circle(q.x,q.y,6,C.orange,C.orange)+text(q.x+8,q.y-15,"p_local",C.orange,12)+text(end.x-5,end.y-12,"+X 射线",C.blue,12,"end")+circle(zero.x,zero.y,2,C.teal,C.teal,1);
+  $("inside-local").innerHTML=s;
+  $("inside-status").className="status "+(analysis.inside?"risk":"safe");
+  $("inside-status").textContent=analysis.boundary?"边界点 · 视为占用":analysis.hits+" 个有效交点 · "+(analysis.inside?"奇数 → 内部":"偶数 → 外部");
+  $("inside-rule").textContent=analysis.boundary?"先命中边界判定，直接返回 true；此时不依赖射线交点的奇偶结果。":"只有跨过射线高度、且交点位于点右侧的边才计数。黄色空心点表示有效交点。";
+  $("point-world-value").textContent="("+fmt(point.x)+", "+fmt(point.y)+") m";$("point-local-value").textContent="("+fmt(local.x,3)+", "+fmt(local.y,3)+") m";
+  $("edge-value").textContent=selected?"E"+selected:"显示全部边";
+  $("edge-body").innerHTML=analysis.edges.map(e=>'<tr class="'+(selected===e.index+1?"trace-current":"")+'"><td>E'+(e.index+1)+(e.edge?" · 点在此边":"")+'</td><td>'+(e.straddles?"是":"否")+'</td><td>'+(e.x===null?"—":fmt(e.x,3))+'</td><td>'+(e.x===null?"—":local.x<e.x?"是":"否")+'</td><td>'+(analysis.boundary?"边界优先":e.counts?"计 1":"不计")+'</td></tr>').join("");
+  insideSnapshot={pose,point,local,polygon,analysis};
+}
+pointSpecs.forEach(a=>$("i-"+a[0]).oninput=renderInside);$("inside-shape").onchange=()=>{$("edge-index").value=0;renderInside();};$("edge-index").oninput=renderInside;
+$("next-edge").onclick=()=>{$("edge-index").value=(Number($("edge-index").value)+1)%(selectedPolygon().length+1);renderInside();};
+function positionPoint(kind){
+  const p=readPointConfig(),pose={x:p.rx,y:p.ry,yaw:rad(p.yaw)},concaveMode=$("inside-shape").value==="concave";
+  const local=kind==="inside"?{x:-.08,y:.06}:kind==="outside"?{x:.5,y:.12}:concaveMode?{x:-.35,y:0}:{x:.265,y:0};
+  const world=forward(pose,{...local,yaw:0});
+  // range 会按步长量化；边界演示改用可表示的零姿态，保持严格落边。
+  if(kind==="boundary"){$("i-yaw").value=0;$("i-rx").value=.3;$("i-ry").value=.1;$("i-px").step=.001;$("i-px").value=.3+local.x;$("i-py").value=.1;}
+  else{$("i-px").value=world.x;$("i-py").value=world.y;}renderInside();
+}
+$("point-inside").onclick=()=>positionPoint("inside");$("point-outside").onclick=()=>positionPoint("outside");$("point-boundary").onclick=()=>positionPoint("boundary");
+function dragPoint(event){
+  const pt=new DOMPoint(event.clientX,event.clientY).matrixTransform($("inside-world").getScreenCTM().inverse()),zero=worldMap.p({x:0,y:0});
+  $("i-px").value=Math.max(-1,Math.min(1.6,(pt.x-zero.x)/worldMap.scale));
+  $("i-py").value=Math.max(-.9,Math.min(1.5,(zero.y-pt.y)/worldMap.scale));renderInside();
+}
+$("inside-world").onpointerdown=e=>{dragging=true;$("inside-world").setPointerCapture(e.pointerId);dragPoint(e);};
+$("inside-world").onpointermove=e=>{if(dragging)dragPoint(e);};
+$("inside-world").onpointerup=()=>{dragging=false;renderInside();};$("inside-world").onpointercancel=()=>{dragging=false;renderInside();};
+function renderUnion(index){
+  document.querySelectorAll("[data-union]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.union)===index)));
+  const ps=[{x:0,y:0,yaw:0},{x:.4,y:0,yaw:0},{x:.8,y:0,yaw:0}],poly=footprintOf({length:.6,width:.42});
+  const pts=[-.1,.2,.5,.75,.9,1].map((x,i)=>({x,y:i%2===0?.06:-.06,id:"ABCDEF"[i]})),result=countTrace(pts,poly,ps,5),st=result.trace[index],box={minX:-.45,maxX:1.25,minY:-.3,maxY:.3},m=mapper(box,1000,280,65);
+  let s=grid(m,box,1000,280,.2);
+  ps.forEach((p,i)=>{s+=polygonAt(poly,p,m,i===index?C.teal:C.gray,i===index?"#087f8312":"none",i===index?3:1.5);const a=m.p(p);s+=text(a.x,a.y-80,"footprint "+i,i===index?C.teal:C.gray,14,"middle");});
+  pts.forEach((p,i)=>{const a=m.p(p),col=st.added.includes(i)?"#d39b35":st.used[i]?C.orange:C.blue;s+=circle(a.x,a.y,7,col,col)+text(a.x,a.y+27,p.id,col,14,"middle");});
+  $("union-svg").innerHTML=s;
+  $("union-summary").innerHTML="本轮新增 <strong>"+st.added.length+"</strong> + 此前累计 <strong>"+(st.count-st.added.length)+"</strong> = 当前累计 <strong>"+st.count+"</strong> "+(st.stop?"&gt; 5 → 触发碰撞":"≤ 5 → 继续检查");
+}
+document.querySelectorAll("[data-union]").forEach(b=>b.onclick=()=>renderUnion(Number(b.dataset.union)));
+const parameterRows=[
+["预测与采样","collision_check_distance","0.1 m","仅 Approaching 且真实目标 XY 距离大于该值时检查；预测距离小于该值后终止。必须大于 goal_radius（默认 0.05 m）。"],
+["预测与采样","collision_check_spacing","0.05 m","沿积分轨迹累计 |v|dt 后选检测位姿；达到间距后清零。始终保留起点、终点，没有角度采样门限。"],
+["预测与采样","max_prediction_steps","200","正整数。步数耗尽时使用已有轨迹并保留最后位姿，不因此抛异常。"],
+["预测与采样","docking.controller_frequency","20.0 Hz","Server 参数。每步 dt=1/f；同样的步数上限下，提高频率会缩短最大预测时间。代码按实例所属任务读取。"],
+["轮廓与计数","collision_points","5","非负整数。累计覆盖输入点数严格大于该值时返回碰撞风险；不会跨控制周期累计。"],
+["轮廓与计数","footprint","0.53 × 0.49 m 矩形","字符串形式的 base_frame 下 XY 顶点。默认 [[0.265,0.245],[0.265,-0.245],[-0.265,-0.245],[-0.265,0.245]]。"],
+["轮廓与计数","footprint_topic","dynamic_footprint","非空 Polygon 话题，顶点约定在 base_frame。有效更新跨任务保留；非法轮廓忽略。消息无 frame 和时间戳。"],
+["传感器","collision_sources","[]","传感器 ID 列表；空列表关闭碰撞检查及其订阅。ID 非空且不重复，不需要 pluginlib 插件。"],
+["传感器","<source>.type","必须配置","只允许 scan 或 pointcloud，区分大小写；分别对应 LaserScan 和 PointCloud2。"],
+["传感器","<source>.topic","必须配置","非空话题；各源使用 SensorDataQoS，缓存最新一帧，不跨源同步。"],
+["传感器","<source>.stale_tolerance","2.0 s","消息年龄大于该值时直接跳过；未收到数据也跳过。必须有限且大于零，使用 ROS 时间。"],
+["传感器","<source>.min_height","0.0 m","仅点云：转换到本轮 base 后保留点的最小 Z，包含边界；可以为负，但必须有限。"],
+["传感器","<source>.max_height","2.0 m","仅点云：转换到本轮 base 后保留点的最大 Z，包含边界；要求 min_height ≤ max_height。"],
+["控制律","backward","true","控制器默认倒车。网页初始使用前进示例，倒车按钮同时切换目标位置以便比较。"],
+["控制律","use_lookahead","true","预测每一步是否使用动态虚拟目标；关闭后直接使用模拟机体中的真实目标。"],
+["控制律","lookahead_distance","0.5 m","预瞄圆半径。影响回调生成的目标与控制曲线，不改变真实距离门限的定义。"],
+["控制律","k_phi / k_delta","2.0 / 1.0","Graceful 姿态和视线误差增益；均为正数。影响每一步计算的曲率。"],
+["控制律","beta / lambda","0.4 / 2.0","曲率减速系数与指数，lambda ≥ 1。按 vmax / (1 + beta·|κ|^lambda) 计算曲率限速。"],
+["控制律","max_linear_velocity","0.15 m/s","线速度幅值上限；回调还按曲率、距离和角速度限幅降低速度。"],
+["控制律","max_angular_velocity","0.5 rad/s","角速度幅值上限。饱和时同步降低线速度以保持曲率。"],
+["控制律","slowdown_radius","0.25 m","按控制目标距离减速的尺度。启用预瞄时使用虚拟目标距离。"],
+["控制律","goal_radius","0.05 m","控制器真实目标几何到位距离。collision_check_distance 必须比它大；预测器以检查门限而非此值终止。"],
+["坐标与恢复","base_frame / odom_frame","base_link / odom","Server 全局参数。本轮 base 为几何检查统一参考，odom 用于连接测量时刻与本轮时刻。"],
+["坐标与恢复","transform_tolerance","0.3 s","Server 检查最新机器人 TF 的时间偏差；不是等待传感器历史 TF 的阻塞时长。"],
+["坐标与恢复","docking.runtime_data_unavailable_timeout","1.0 s","Server 在 TF 等数据暂不可用时停车重试的期限；连续超时后返回 4724。消息过期跳过不启动此等待。"]];
+let paramGroup="全部";
+function renderParams(){
+  const q=$("parameter-search").value.trim().toLowerCase(),rows=parameterRows.filter(r=>(paramGroup==="全部"||r[0]===paramGroup)&&r.join(" ").toLowerCase().includes(q));
+  $("parameter-body").innerHTML=rows.length?rows.map(r=>'<tr><td><span class="small">'+esc(r[0])+'</span><br><code>'+esc(r[1])+'</code></td><td class="mono">'+esc(r[2])+'</td><td>'+esc(r[3])+'</td></tr>').join(""):'<tr><td colspan="3">没有匹配的参数。</td></tr>';
+  $("parameter-count").textContent="显示 "+rows.length+" / "+parameterRows.length+" 项。参数取值以实际 YAML 为准；未另行说明的数值需有限且大于零。";
+}
+document.querySelectorAll("[data-group]").forEach(b=>b.onclick=()=>{paramGroup=b.dataset.group;document.querySelectorAll("[data-group]").forEach(e=>e.setAttribute("aria-pressed",String(e===b)));renderParams();});$("parameter-search").oninput=renderParams;
+window.CollisionLab={defaultConfig,footprintOf,contains,onEdge,analyzePoint,predictDense,sampleDense,countTrace,relative,forward,virtualTarget,command,integrate,parameterRows,
+  getState:()=>({config,prediction,samples,coverage,points,footprint,labMode,cursor,playing,revision,gateOpen,insideSnapshot})};
+renderTF();writeConfig(defaultConfig);rebuildPrediction();renderInside();renderUnion(0);renderParams();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
