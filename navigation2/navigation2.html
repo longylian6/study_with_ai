@@ -5988,91 +5988,151 @@ const externalAnchor=inc=>{const t=externalTargets[inc];return t?`<a href="#${t[
     }
     createCostmapPackageIntroduction();
     function enhanceCostmap2DCard() {
-      const card = byId('costmap-package-costmap_2d');
-      const fields = card.querySelector(':scope > dl.interface-fields');
-      const heading = document.createElement('dt'); heading.textContent = '可视化仿真 · 栅格、坐标与滚动窗口';
-      const content = document.createElement('dd'); content.id = 'costmap2d-lab';
-      fields.append(heading, content);
-      content.innerHTML = `<style>
-        #costmap2d-lab{margin:8px 0 16px;font-size:13px}
-        #costmap2d-lab .c2-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-        #costmap2d-lab .c2-panel{background:#f5f8fa;border:1px solid var(--line);padding:12px;border-radius:7px;min-width:0}
-        #costmap2d-lab .c2-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-        #costmap2d-lab input{width:76px} #costmap2d-lab button,#costmap2d-lab select,#costmap2d-lab input{font:inherit;padding:5px;border:1px solid #9bafbe;border-radius:4px}
-        #costmap2d-lab button{cursor:pointer} #costmap2d-lab button:focus-visible{outline:3px solid #0891b2;outline-offset:2px}
-        #costmap2d-lab .c2-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
-        #costmap2d-lab .c2-cell{min-width:0;min-height:42px;border:1px solid #b9c9d2;position:relative}
-        #costmap2d-lab .c2-selected{outline:3px solid #0891b2;outline-offset:-3px;font-weight:bold}
-        #costmap2d-lab .c2-new{border:2px dashed #b45309}
-        #costmap2d-lab .c2-memory{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
-        #costmap2d-lab .c2-memory button{font-size:11px;min-width:0;padding:3px}
-        #costmap2d-lab small{display:block;font-size:10px} #costmap2d-lab output{display:block;line-height:1.8;margin:8px 0;overflow-wrap:anywhere}
-        #costmap2d-lab .c2-copy{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;max-width:250px}
-        #costmap2d-lab .c2-copy span{padding:6px;text-align:center;border:1px solid #b9c9d2}
-        @media(max-width:850px){#costmap2d-lab .c2-columns{grid-template-columns:1fr}}
+      const card=byId('costmap-package-costmap_2d'),fields=card.querySelector(':scope > dl.interface-fields');
+      const heading=document.createElement('dt'),content=document.createElement('dd');
+      heading.innerHTML='<button type="button" id="c2-construction-toggle" aria-expanded="true" aria-controls="costmap2d-lab" style="font:inherit;font-weight:700;color:inherit;background:none;border:0;padding:0;cursor:pointer">▸ 可视化仿真</button>';
+      content.id='costmap2d-lab';content.hidden=false;fields.append(heading,content);
+      content.innerHTML=`<style>
+        #costmap2d-lab{margin:8px 0 18px;font-size:13px}
+        #costmap2d-lab .c2-constructor > summary{font-size:15px;font-weight:700;cursor:pointer;margin:12px 0}
+        #costmap2d-lab .c2-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+        #costmap2d-lab .c2-panel{padding:12px;border:1px solid var(--line);background:#f6f9fc;border-radius:7px;min-width:0}
+        #costmap2d-lab canvas{display:block;width:100%;aspect-ratio:4/3;cursor:crosshair}
+        #costmap2d-lab .c2-param-fields{display:grid;gap:10px}
+        #costmap2d-lab .c2-param-fields label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+        #costmap2d-lab .c2-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+        #costmap2d-lab input[type=number]{width:70px} #costmap2d-lab button,#costmap2d-lab input{font:inherit;padding:5px}
+        #costmap2d-lab output{display:block;line-height:1.9;margin:8px 0;overflow-wrap:anywhere}
+        #costmap2d-lab pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f7;padding:12px}
+        @media(max-width:850px){#costmap2d-lab .c2-pair{grid-template-columns:1fr}}
       </style>
-      <p>一张 <b>8×6 格</b>的 Costmap2D：分辨率 <b>0.5 m/格</b>，初始原点 <b>(−1, −1) m</b>。左图从下向上是 my 增大，右图按内存索引递增排列。两张图表示同一份数组，点击任意格子联动查看。</p>
-      <div class="c2-tools"><button data-c2="restart">恢复初始示例</button><label>默认值 <select data-c2="default"><option value="255">255 未知</option><option value="0">0 空闲</option></select></label><span>默认值用于重置及滚动后新进入的区域；修改它不会改写已有格子。</span></div>
-      <div class="c2-columns"><section class="c2-panel"><h4>① 二维地图 · 上方 my=5，下方 my=0</h4><div class="c2-grid" data-c2="grid" aria-label="二维代价地图"></div><p>mx：左 0 → 右 7；青框是选中格，橙色虚线是滚动后新进入的格子。</p></section><section class="c2-panel"><h4>② 一维数组 · index 从 0 到 47</h4><div class="c2-memory" data-c2="memory" aria-label="一维代价数组"></div><p>每格占 1 字节，共 48 字节。0 空闲；1～252 渐变代价；253 内切膨胀；254 障碍；255 未知。</p></section></div>
-      <output data-c2="selection" aria-live="polite"></output>
-      <div class="c2-tools"><label>写入代价 <select data-c2="cost"><option value="0">0 空闲</option><option value="100">100 渐变</option><option value="253">253 内切膨胀</option><option value="254" selected>254 障碍</option><option value="255">255 未知</option></select></label><button data-c2="write">setCost：写入选中格</button></div>
-      <h4>③ 世界坐标 ↔ 栅格坐标</h4><p><code>mapToWorld</code> 返回格子中心；<code>worldToMap</code> 查找世界点所在格子。地图左、下边界包含，右、上边界不包含。</p>
-      <div class="c2-tools"><label>wx (m) <input data-c2="wx" type="number" step="0.1" value="0.25"></label><label>wy (m) <input data-c2="wy" type="number" step="0.1" value="0.25"></label><button data-c2="locate">worldToMap：定位</button><button data-c2="boundary">试试右边界</button></div><output data-c2="world" aria-live="polite"></output>
-      <h4>④ 区域重置与窗口复制</h4><p>固定区域 <code>[2,6) × [1,4)</code>，即 mx=2～5、my=1～3，共 12 格。重置修改当前数组；复制创建另一张独立地图，保留分辨率并采用窗口左下角为原点。</p>
-      <div class="c2-tools"><button data-c2="region">resetMap：重置这 12 格</button><button data-c2="copy">copyCostmapWindow：复制这 12 格</button><button data-c2="clear">resetMaps：重置整张图</button></div><output data-c2="copy-info"></output><div class="c2-copy" data-c2="copy-grid"></div>
-      <h4>⑤ 滚动原点 · 看障碍如何保留在原来的世界位置</h4><p>输入相对当前原点的位移。源码先用 <code>int(位移 / 分辨率)</code> 向零截断，再按整格移动；不足一格的位移不会累积。重叠区域保留，移出窗口的数据丢弃，新区域写入默认值。</p>
-      <div class="c2-tools"><label>Δx (m) <input data-c2="dx" type="number" step="0.1" value="1"></label><label>Δy (m) <input data-c2="dy" type="number" step="0.1" value="0"></label><button data-c2="roll">updateOrigin：移动窗口</button></div><output data-c2="operation" aria-live="polite"></output>
-      <p>建议：选中障碍格 (4,2)，记住其世界坐标；向右滚动 1 m 后，它变为 (2,2)，世界坐标不变。然后试 Δx=−0.4 m：不足一格，原点不移动。</p>
-      <p>这是按本页源码规则编写的离线教学仿真。Costmap2D 管理数据与几何，不自动订阅传感器、不自动膨胀障碍，也不规划路径。射线遍历与凸多边形填充是它提供的其他栅格操作，本演示聚焦数组、坐标和窗口管理。</p>`;
-      const $ = name => content.querySelector('[data-c2="' + name + '"]');
-      const width=8, height=6, resolution=0.5;
-      let cells, ox, oy, selected, fresh=new Set();
-      const fmt=n=>Number(n.toFixed(3)).toString();
-      const color=v=>v===255?'#d6dee5':v===254?'#263544':v===253?'#d06a29':v===0?'#fff':'#9bd7cd';
-      function cellButton(index,memory=false){
-        const b=document.createElement('button'),v=cells[index];b.type='button';b.dataset.index=index;
-        b.className='c2-cell'+(index===selected?' c2-selected':'')+(fresh.has(index)?' c2-new':'');
-        b.style.background=color(v);b.style.color=v===254?'#fff':'#172d3b';
-        b.innerHTML=memory?`<small>[${index}]</small>${v}`:`${v}`;
-        b.setAttribute('aria-label',`格子 (${index%width},${Math.floor(index/width)})，索引 ${index}，代价 ${v}`);
-        b.setAttribute('aria-pressed',String(index===selected));return b;
-      }
-      function render(){
-        $('grid').replaceChildren();$('memory').replaceChildren();
-        for(let y=height-1;y>=0;y--)for(let x=0;x<width;x++)$('grid').append(cellButton(y*width+x));
-        for(let i=0;i<cells.length;i++)$('memory').append(cellButton(i,true));
-        const x=selected%width,y=Math.floor(selected/width);
-        $('selection').textContent=`getIndex(${x}, ${y}) = ${y} × ${width} + ${x} = ${selected}；getCost = ${cells[selected]}。indexToCells(${selected}) → (${x}, ${y})。mapToWorld → (${fmt(ox+(x+0.5)*resolution)}, ${fmt(oy+(y+0.5)*resolution)}) m。当前原点 (${fmt(ox)}, ${fmt(oy)}) m；范围 [${fmt(ox)}, ${fmt(ox+width*resolution)}) × [${fmt(oy)}, ${fmt(oy+height*resolution)}) m。`;
-      }
-      function reset(){ox=-1;oy=-1;selected=20;fresh.clear();cells=new Uint8Array(width*height);for(let y=1;y<5;y++){cells[y*width+4]=254;cells[y*width+3]=100;}for(let x=0;x<width;x++)cells[5*width+x]=255;$('default').value='255';$('cost').value='254';$('wx').value='0.25';$('wy').value='0.25';$('dx').value='1';$('dy').value='0';$('operation').textContent='初始示例已恢复。';$('world').textContent='';$('copy-info').textContent='';$('copy-grid').replaceChildren();render();}
-      function locate(){const wx=Number($('wx').value),wy=Number($('wy').value);if(!$('wx').value||!$('wy').value||!Number.isFinite(wx)||!Number.isFinite(wy)){ $('world').textContent='请输入有限的世界坐标。';return; }
-        const x=Math.floor((wx-ox)/resolution),y=Math.floor((wy-oy)/resolution);
-        if(x<0||y<0||x>=width||y>=height){$('world').textContent=`worldToMap(${wx}, ${wy}) → false：点在地图范围外，不访问数组。`;return;}
-        selected=y*width+x;$('world').textContent=`worldToMap(${wx}, ${wy}) → true；mx=floor((${wx} − ${fmt(ox)}) / 0.5)=${x}，my=${y}。`;render();
-      }
-      content.addEventListener('click',event=>{
-        const button=event.target.closest('button');if(!button)return;
-        if(button.dataset.index!==undefined){selected=Number(button.dataset.index);render();return;}
-        const action=button.dataset.c2,defaultValue=Number($('default').value);
-        if(action==='restart')return reset();
-        if(action==='locate')return locate();
-        if(action==='boundary'){$('wx').value=ox+width*resolution;$('wy').value=oy+resolution/2;return locate();}
-        if(action==='write'){cells[selected]=Number($('cost').value);$('operation').textContent=`setCost：只修改 index=${selected} 的 1 字节。`;}
-        if(action==='clear'){cells.fill(defaultValue);fresh.clear();$('operation').textContent=`resetMaps：48 格全部恢复为默认值 ${defaultValue}，尺寸、原点、分辨率不变。`;}
-        if(action==='region'){for(let y=1;y<4;y++)for(let x=2;x<6;x++)cells[y*width+x]=defaultValue;$('operation').textContent=`resetMap(2,1,6,4)：12 格恢复为 ${defaultValue}，右上界不包含。`;}
-        if(action==='copy'){
-          $('copy-grid').replaceChildren();for(let y=3;y>=1;y--)for(let x=2;x<6;x++){const span=document.createElement('span'),v=cells[y*width+x];span.textContent=v;span.style.background=color(v);span.style.color=v===254?'white':'#172d3b';$('copy-grid').append(span);}
-          $('copy-info').textContent=`独立副本：4×3 格，原点 (${fmt(ox+1)}, ${fmt(oy+0.5)}) m，分辨率 0.5 m/格。现在修改原图，副本不会跟着改变。`;
+      <h3>构造方法</h3>
+      <p>Costmap2D 提供四种构造方式：默认构造（空地图）、参数构造（指定尺寸、分辨率、原点和初始代价）、拷贝构造（复制已有地图）、从 OccupancyGrid 构造。这里只简单介绍参数构造和从 OccupancyGrid 构造。</p>
+      <details class="c2-constructor"><summary>从OccupancyGrid构造</summary>
+      <p><code>explicit Costmap2D(const nav_msgs::msg::OccupancyGrid &amp; map)</code> 从消息创建一张新的代价地图。下方使用与“OccupancyGrid 消息”相同的教学仓库：40×30 格、0.5 m/格、原点 (−5, −2) m。左侧是消息的占用值，右侧是逐格执行构造函数后的实际代价值。</p>
+
+      <p><b>转换规则：</b>−1 → 255（未知）；0 → 0（空闲）；100 → 254（致命障碍）；1～99 按 <code>round(value × 2.54)</code> 四舍五入。这里没有占用阈值或 trinary 开关，不套用 StaticLayer 的转换规则，也不自动生成膨胀区。合法整数占用值 0～100 经该公式不会得到 253。</p>
+      <div class="c2-controls"><label>X <input data-c2="x" type="number" min="0" max="39" step="1" value="28"></label><label>Y <input data-c2="y" type="number" min="0" max="29" step="1" value="7"></label><button type="button" data-c2="inspect">查看栅格</button><label><input type="checkbox" data-c2="lines" checked> 显示网格线</label><button type="button" data-c2="free">空闲 0</button><button type="button" data-c2="middle">渐变 40</button><button type="button" data-c2="occupied">占用 100</button><button type="button" data-c2="unknown">未知 −1</button></div>
+      <div class="c2-pair"><section class="c2-panel"><h4>输入 · OccupancyGrid</h4><p><code>int8[] data</code>：−1 或 0～100</p><canvas data-c2="occupancy" aria-label="OccupancyGrid 仓库地图；可点击或使用上方 X Y 输入框选择栅格"></canvas><p>白色：0；黄橙渐变：1～99；深色：100；灰色：−1。</p><output data-c2="input"></output></section><section class="c2-panel"><h4>输出 · Costmap2D</h4><p><code>unsigned char* costmap_</code>：0～255</p><canvas data-c2="costmap" aria-label="由构造函数转换的 Costmap2D；与左图联动选择"></canvas><p>透明：0（露出面板背景）；蓝 → 紫 → 接近红色：1～252；青色：253；品红色：254；灰绿色：255。</p><output data-c2="output"></output></section></div>
+      <output data-c2="calculation" aria-live="polite"></output>
+      <p>两边的索引与世界位置一一对应：<code>i = y × 40 + x</code>，格子中心为 <code>(−5 + (x+0.5)×0.5, −2 + (y+0.5)×0.5)</code> m。粉框标记同一个栅格；栅格坐标 mx 向右、my 向上增大。两图的蓝色箭头表示世界坐标系的 +X、+Y（单位 m），蓝点为世界原点 (0,0)，位于栅格边界 (10,4)。左下角的栅格原点 (0,0) 对应世界坐标 (−5,−2) m；转换前后坐标系不变。右侧直接用原始代价 1～252 连续映射蓝 → 紫 → 接近红色，代价越高越偏红，不转换成发布消息的 1～98。数值仍由构造函数的源码公式计算；本例不会产生 253。</p>
+      <p>地图包含外围墙、六组货架、南侧出入口、右上未扫描区，以及 x=28～37、y=3～12 的 10×10 装卸区。装卸区按行包含全部 0～99 数值，可逐格观察取整结果。数据为教学合成数据，不连接 ROS。</p>
+      <p>范围说明：示例采用 −1 / 0～100 的合法消息数据、无旋转的二维地图。此构造函数只提取 origin.position.x/y，不应用 origin 的四元数旋转；frame_id 也不保存在 Costmap2D 中。</p>
+      </details>
+      <details class="c2-constructor c2-parameters"><summary>参数构造</summary>
+      <p>指定栅格宽高、分辨率、世界坐标原点和默认代价，创建一张新地图。构造时分配 cells_size_x × cells_size_y 个字节，再将<b>每个栅格都填为 default_value</b>（省略时为 0）；不会自动添加障碍或膨胀区。</p>
+      <div class="c2-pair"><section class="c2-panel"><h4>输入 · 构造参数</h4>
+      <div class="c2-param-fields">
+      <label>cells_size_x · 宽（格）<input data-c2p="nx" type="number" min="1" max="60" step="1" value="20"></label>
+      <label>cells_size_y · 高（格）<input data-c2p="ny" type="number" min="1" max="60" step="1" value="12"></label>
+      <label>resolution · 分辨率（m/格）<input data-c2p="resolution" type="number" min="0.1" max="2" step="0.1" value="0.5"></label>
+      <label>origin_x · 左下角 X（m）<input data-c2p="ox" type="number" min="-20" max="20" step="0.5" value="-5"></label>
+      <label>origin_y · 左下角 Y（m）<input data-c2p="oy" type="number" min="-20" max="20" step="0.5" value="-2"></label>
+      <label>default_value · 初始代价<input data-c2p="cost" type="number" min="0" max="255" step="1" value="0"></label>
+      </div>
+      <div class="c2-controls"><label>试选代价 <select data-c2p="preset"><option value="0">0 · 空闲</option><option value="1">1 · 低代价</option><option value="126">126 · 中等代价</option><option value="252">252 · 高代价</option><option value="253">253 · 内切膨胀障碍</option><option value="254">254 · 致命障碍</option><option value="255">255 · 未知</option></select></label><button type="button" data-c2p="reset">恢复默认参数</button></div>
+      <p>修改参数即可重新构造。教学界面限制为 1～60 格、0.1～2 m/格、原点 ±20 m；这些是演示范围，不是 C++ 接口的上限。</p>
+      <output data-c2p="status" aria-live="polite"></output></section>
+      <section class="c2-panel"><h4>输出 · Costmap2D</h4><canvas data-c2p="map" aria-label="参数构造的 Costmap2D；点击栅格查看索引、代价和中心坐标"></canvas>
+      <p>配色与上方相同：0 透明；1～252 蓝 → 紫 → 接近红色；253 青色；254 品红色；255 灰绿色。</p>
+      <output data-c2p="info"></output><output data-c2p="cell" aria-live="polite"></output></section></div>
+      <p>蓝色坐标轴表示世界坐标系；橙点标记地图左下角 (origin_x, origin_y)。修改原点会平移地图，修改分辨率会改变每格及整张地图的物理尺寸。视图自动缩放以容纳地图和世界原点，两轴使用相同的比例。</p>
+      </details>
+      `;
+      const $=name=>content.querySelector('[data-c2="'+name+'"]');
+      const occupancy=createWarehouseOccupancyCells();
+      const costs=Uint8Array.from(occupancy,v=>v===-1?255:Math.round(v*254/100));
+      let chosen={x:28,y:7};const layouts=new Map();
+      const costColor=v=>(v===255?'#708986':v===0?'transparent':v===254?'#ff00ff':v===253?'#00ffff':`rgb(${Math.round(250*(v-1)/251)}, 0, ${255-Math.round(250*(v-1)/251)})`);
+      function draw(){
+        for(const name of ['occupancy','costmap']){
+          const canvas=$(name),width=canvas.getBoundingClientRect().width;if(!width)continue;
+          const height=width*0.75,dpr=window.devicePixelRatio||1;canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+          const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+          const size=Math.min((width-52)/40,(height-40)/30),left=32,top=8;layouts.set(name,{size,left,top});
+          for(let y=0;y<30;y++)for(let x=0;x<40;x++){
+            const v=(name==='occupancy'?occupancy:costs)[y*40+x];
+            ctx.fillStyle=name==='occupancy'?(v===-1?'#b5bec9':v===0?'#fff':v===100?'#253549':`hsl(${48-v*.3} 95% ${85-v*.35}%)`):costColor(v);
+            ctx.fillRect(left+x*size,top+(29-y)*size,size+.3,size+.3);
+          }
+          if($('lines').checked){ctx.strokeStyle='#94a3b866';ctx.lineWidth=.5;ctx.beginPath();for(let x=0;x<=40;x++){ctx.moveTo(left+x*size,top);ctx.lineTo(left+x*size,top+30*size);}for(let y=0;y<=30;y++){ctx.moveTo(left,top+y*size);ctx.lineTo(left+40*size,top+y*size);}ctx.stroke();}
+          // World origin lies on grid boundary (10,4): origin=(-5,-2), resolution=0.5.
+          const ox=left+10*size,oy=top+26*size,axisLength=Math.max(28,Math.min(48,size*4)),arrow=6;
+          ctx.strokeStyle='#0878cf';ctx.fillStyle='#0878cf';ctx.lineWidth=2.5;
+          ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox+axisLength,oy);ctx.moveTo(ox,oy);ctx.lineTo(ox,oy-axisLength);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(ox+axisLength,oy);ctx.lineTo(ox+axisLength-arrow,oy-arrow/2);ctx.lineTo(ox+axisLength-arrow,oy+arrow/2);ctx.closePath();ctx.fill();
+          ctx.beginPath();ctx.moveTo(ox,oy-axisLength);ctx.lineTo(ox-arrow/2,oy-axisLength+arrow);ctx.lineTo(ox+arrow/2,oy-axisLength+arrow);ctx.closePath();ctx.fill();
+          ctx.beginPath();ctx.arc(ox,oy,3,0,Math.PI*2);ctx.fill();
+          ctx.font='bold 12px sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#fff';
+          for(const [label,x,y] of [['+X',ox+axisLength+5,oy+4],['+Y',ox+5,oy-axisLength+4],['世界 (0,0) m',ox+5,oy+18]]){ctx.strokeText(label,x,y);ctx.fillText(label,x,y);}
+          ctx.strokeStyle='#ed2777';ctx.lineWidth=2;ctx.strokeRect(left+chosen.x*size,top+(29-chosen.y)*size,size,size);
+          ctx.fillStyle='#30455e';ctx.font='12px sans-serif';ctx.fillText('29',5,top+10);ctx.fillText('my ↑',2,top+15*size);ctx.fillText('0',15,top+30*size);ctx.fillText('栅格 (0,0)',left,top+30*size+18);ctx.fillText('mx → 39',left+40*size-55,top+30*size+18);
         }
-        if(action==='roll'){
-          const dx=Number($('dx').value),dy=Number($('dy').value);if(!$('dx').value||!$('dy').value||!Number.isFinite(dx)||!Number.isFinite(dy)||Math.abs(dx)>1000||Math.abs(dy)>1000){$('operation').textContent='请输入 −1000～1000 m 范围内的有限位移。';return;}
-          const sx=Math.trunc(dx/resolution),sy=Math.trunc(dy/resolution),next=new Uint8Array(width*height).fill(defaultValue);fresh.clear();
-          for(let y=0;y<height;y++)for(let x=0;x<width;x++){const oldX=x+sx,oldY=y+sy;if(oldX>=0&&oldX<width&&oldY>=0&&oldY<height)next[y*width+x]=cells[oldY*width+oldX];else fresh.add(y*width+x);}
-          cells=next;ox+=sx*resolution;oy+=sy*resolution;$('world').textContent='';$('operation').textContent=`请求位移 (${dx}, ${dy}) m → 向零截断为 (${sx}, ${sy}) 格 → 实际位移 (${fmt(sx*resolution)}, ${fmt(sy*resolution)}) m。保留 ${48-fresh.size} 格，新区域 ${fresh.size} 格设为 ${defaultValue}。选中位置仍是同一数组索引，其世界坐标随原点改变。`;
-        }
-        render();
-      });
-      reset();
+      }
+      function inspect(x,y){
+        if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=40||y<0||y>=30){$('calculation').textContent='请输入整数：X 为 0～39，Y 为 0～29。';return;}
+        chosen={x,y};$('x').value=x;$('y').value=y;const i=y*40+x,v=occupancy[i],c=costs[i];
+        $('input').textContent=`格子 (${x}, ${y})；data[${i}] = ${v}。`;
+        $('output').textContent=`同一格子 (${x}, ${y})；costmap_[${i}] = ${c}。`;
+        $('calculation').textContent=`i = ${y} × 40 + ${x} = ${i}。`+(v===-1?'输入等于 OCC_GRID_UNKNOWN (−1)，直接写入 NO_INFORMATION (255)，不执行乘法。':`输入不是未知值：round(${v} × 254 / 100) = round(${(v*254/100).toFixed(2)}) = ${c}。`)+` 格子中心 (${(-5+(x+.5)*.5).toFixed(2)}, ${(-2+(y+.5)*.5).toFixed(2)}) m。`;
+        draw();
+      }
+      for(const name of ['occupancy','costmap'])$(name).addEventListener('click',e=>{const l=layouts.get(name);if(!l)return;const r=$(name).getBoundingClientRect(),x=Math.floor((e.clientX-r.left-l.left)/l.size),y=29-Math.floor((e.clientY-r.top-l.top)/l.size);if(x>=0&&x<40&&y>=0&&y<30)inspect(x,y);});
+      $('inspect').addEventListener('click',()=>inspect($('x').valueAsNumber,$('y').valueAsNumber));$('lines').addEventListener('change',draw);
+      for(const [name,value] of [['free',0],['middle',40],['occupied',100],['unknown',-1]])$(name).addEventListener('click',()=>{const i=occupancy.findIndex(v=>v===value);inspect(i%40,Math.floor(i/40));});
+      const param=name=>content.querySelector('[data-c2p="'+name+'"]');
+      let paramState=null,paramLayout=null,paramCell={x:0,y:0};
+      const fmt=v=>Number(v.toFixed(3)).toString();
+      function parameterCellInfo(){
+        if(!paramState)return;const {nx,resolution,ox,oy,cost}=paramState,{x,y}=paramCell;
+        param('cell').textContent=`选中栅格 (${x}, ${y})：索引 ${y*nx+x}，代价 ${cost}；中心 (${fmt(ox+(x+.5)*resolution)}, ${fmt(oy+(y+.5)*resolution)}) m。`;
+      }
+      function drawParameters(){
+        if(!paramState)return;const canvas=param('map'),width=canvas.getBoundingClientRect().width;if(!width)return;
+        const height=width*.75,dpr=window.devicePixelRatio||1;canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+        const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+        const {nx,ny,resolution,ox,oy,cost}=paramState,xmax=ox+nx*resolution,ymax=oy+ny*resolution;
+        const minX=Math.min(0,ox),maxX=Math.max(0,xmax),minY=Math.min(0,oy),maxY=Math.max(0,ymax);
+        const scale=Math.min((width-100)/(maxX-minX),(height-90)/(maxY-minY));
+        const px=x=>50+(width-100-(maxX-minX)*scale)/2+(x-minX)*scale;
+        const py=y=>height-45-(height-90-(maxY-minY)*scale)/2-(y-minY)*scale;
+        const left=px(ox),top=py(ymax),size=resolution*scale;paramLayout={left,top,size};
+        ctx.fillStyle=costColor(cost);ctx.fillRect(left,top,nx*size,ny*size);
+        ctx.strokeStyle='#94a3b888';ctx.lineWidth=.5;ctx.beginPath();
+        for(let x=0;x<=nx;x++){ctx.moveTo(left+x*size,top);ctx.lineTo(left+x*size,top+ny*size);}
+        for(let y=0;y<=ny;y++){ctx.moveTo(left,top+y*size);ctx.lineTo(left+nx*size,top+y*size);}ctx.stroke();
+        ctx.strokeStyle='#30455e';ctx.lineWidth=1;ctx.strokeRect(left,top,nx*size,ny*size);
+        const zx=px(0),zy=py(0),right=width-12,up=12;
+        ctx.strokeStyle='#0878cf';ctx.fillStyle='#0878cf';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(12,zy);ctx.lineTo(right,zy);ctx.moveTo(zx,height-12);ctx.lineTo(zx,up);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(right,zy);ctx.lineTo(right-6,zy-4);ctx.lineTo(right-6,zy+4);ctx.closePath();ctx.fill();
+        ctx.beginPath();ctx.moveTo(zx,up);ctx.lineTo(zx-4,up+6);ctx.lineTo(zx+4,up+6);ctx.closePath();ctx.fill();
+        ctx.font='12px sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#fff';
+        for(const [label,x,y] of [['+X (m)',right-42,zy-8],['+Y (m)',zx+7,up+9],['世界 (0,0)',zx+6,zy+16]]){ctx.strokeText(label,x,y);ctx.fillText(label,x,y);}
+        ctx.fillStyle='#c25b00';ctx.beginPath();ctx.arc(left,py(oy),4,0,Math.PI*2);ctx.fill();
+        const label=`原点 (${fmt(ox)}, ${fmt(oy)})`;ctx.strokeText(label,left,py(oy)+32);ctx.fillText(label,left,py(oy)+32);
+        ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.strokeRect(left+paramCell.x*size,top+(ny-1-paramCell.y)*size,size,size);
+        ctx.strokeStyle='#ed2777';ctx.lineWidth=1.5;ctx.strokeRect(left+paramCell.x*size,top+(ny-1-paramCell.y)*size,size,size);
+      }
+      function constructParameters(){
+        const keys=['nx','ny','resolution','ox','oy','cost'];
+        if(keys.some(key=>!param(key).checkValidity()||!Number.isFinite(param(key).valueAsNumber))){param('status').textContent='请在标注范围内输入有效参数；宽、高和代价必须为整数。当前保留上次有效构造结果。';return;}
+        paramState=Object.fromEntries(keys.map(key=>[key,param(key).valueAsNumber]));
+        const {nx,ny,resolution,ox,oy,cost}=paramState;paramCell={x:Math.min(paramCell.x,nx-1),y:Math.min(paramCell.y,ny-1)};
+        param('preset').value=String(cost);
+        param('status').textContent=`已构造 ${nx} × ${ny} = ${nx*ny} 格，代价数组占 ${nx*ny} 字节；所有栅格均初始化为 ${cost}。`;
+        param('info').textContent=`物理宽高 ${fmt(nx*resolution)} × ${fmt(ny*resolution)} m；世界覆盖范围 X：[${fmt(ox)}, ${fmt(ox+nx*resolution)})，Y：[${fmt(oy)}, ${fmt(oy+ny*resolution)}) m。`;
+        parameterCellInfo();drawParameters();
+      }
+      for(const key of ['nx','ny','resolution','ox','oy','cost'])param(key).addEventListener('input',constructParameters);
+      param('preset').addEventListener('change',()=>{param('cost').value=param('preset').value;constructParameters();});
+      param('reset').addEventListener('click',()=>{for(const [key,value] of Object.entries({nx:20,ny:12,resolution:.5,ox:-5,oy:-2,cost:0}))param(key).value=value;paramCell={x:0,y:0};constructParameters();});
+      param('map').addEventListener('click',e=>{if(!paramLayout||!paramState)return;const r=param('map').getBoundingClientRect(),{left,top,size}=paramLayout;
+        const x=Math.floor((e.clientX-r.left-left)/size),y=paramState.ny-1-Math.floor((e.clientY-r.top-top)/size);
+        if(x>=0&&x<paramState.nx&&y>=0&&y<paramState.ny){paramCell={x,y};parameterCellInfo();drawParameters();}});
+      new ResizeObserver(drawParameters).observe(param('map'));content.querySelector('.c2-parameters').addEventListener('toggle',drawParameters);card.addEventListener('toggle',drawParameters);constructParameters();
+      const toggle=byId('c2-construction-toggle');toggle.addEventListener('click',()=>{content.hidden=!content.hidden;toggle.setAttribute('aria-expanded',String(!content.hidden));toggle.textContent=(content.hidden?'▸':'▾')+' 可视化仿真';if(!content.hidden){draw();drawParameters();}});
+      content.querySelector('.c2-constructor').addEventListener('toggle',draw);
+      new ResizeObserver(draw).observe($('occupancy'));new ResizeObserver(draw).observe($('costmap'));card.addEventListener('toggle',draw);inspect(28,7);
     }
     enhanceCostmap2DCard();
 
