@@ -5923,9 +5923,94 @@ function createMapServerIntroduction() {
       root.addEventListener('click',event=>{const a=event.target.closest('a');if(!a||!a.href.startsWith(sourceLinkBase))return;if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();openSourceCode(decodeURIComponent(a.href.slice(sourceLinkBase.length)),a.href);});
     }
     createMapServerIntroduction();
+    function costmapClassRelationsHTML() {
+      const intro=(id,label,tab='layers')=>`<a href="#costmap-package-${id}" class="logic-def-link" data-logic-target="costmap-package-${id}" data-logic-package="nav2_costmap_2d" data-logic-tab="${tab}">${label}</a>`;
+      return `<h2>类关系</h2>
+      <p><b>Layer 定义插件接口，CostmapLayer 为图层补上栅格存储，LayeredCostmap 负责持有对象并调度更新。</b>下面把继承关系与运行时对象关系分开画；Costmap2D 一并列出，用来说明每份代价数组属于谁。</p>
+      <style>
+        #costmap-package-classes .cmr-diagram{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:#f6f9fc;margin:12px 0;padding:10px}
+        #costmap-package-classes svg{display:block;width:100%;min-width:680px;height:auto;font:16px system-ui,sans-serif;color:#243b53}
+        #costmap-package-classes svg text{fill:#243b53}
+        #costmap-package-classes .cmr-box{fill:#fff;stroke:#7593aa;stroke-width:1.5}
+        #costmap-package-classes .cmr-title{font-size:21px;font-weight:700}
+        #costmap-package-classes .cmr-arrow{fill:none;stroke:#196bb1;stroke-width:2.2}
+        #costmap-package-classes .cmr-caption{font-size:13px;color:var(--muted)}
+      </style>
+      <h3>继承关系 · CostmapLayer 的两个基类</h3>
+      <div class="cmr-diagram" tabindex="0" role="region" aria-label="继承关系图，小屏可横向滚动">
+      <svg viewBox="0 0 980 410" role="img" aria-labelledby="cmr-inherit-title cmr-inherit-desc">
+        <title id="cmr-inherit-title">CostmapLayer 公有继承 Layer 和 Costmap2D</title>
+        <desc id="cmr-inherit-desc">空心三角箭头指向基类。Layer 提供抽象插件接口；Costmap2D 提供栅格数据及操作。CostmapLayer 同时继承两者，仍需派生类实现更新等接口。</desc>
+        <defs><marker id="cmr-inherit" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M1 1L11 6L1 11Z" fill="#fff" stroke="#196bb1"/></marker></defs>
+        <rect class="cmr-box" x="35" y="20" width="385" height="135" rx="8"/>
+        <text class="cmr-title" x="55" y="52">Layer · 抽象接口</text>
+        <text x="55" y="82">updateBounds() / updateCosts()</text>
+        <text x="55" y="110">reset() / isClearable() 等纯虚接口</text>
+        <text x="55" y="138">保存父级、节点、TF 等上下文</text>
+        <rect class="cmr-box" x="560" y="20" width="385" height="135" rx="8"/>
+        <text class="cmr-title" x="580" y="52">Costmap2D · 栅格数据</text>
+        <text x="580" y="82">costmap_：unsigned char 数组</text>
+        <text x="580" y="110">尺寸、分辨率、原点</text>
+        <text x="580" y="138">getCost() / setCost() / resizeMap() 等</text>
+        <path class="cmr-arrow" d="M390 270V210H225V158" marker-end="url(#cmr-inherit)"/>
+        <path class="cmr-arrow" d="M590 270V210H750V158" marker-end="url(#cmr-inherit)"/>
+        <text x="250" y="197">public 继承</text><text x="610" y="197">public 继承</text>
+        <rect class="cmr-box" x="240" y="270" width="500" height="120" rx="8"/>
+        <text class="cmr-title" x="260" y="304">CostmapLayer · 抽象图层基类</text>
+        <text x="260" y="334">Layer 接口 + 自己的 Costmap2D 基类子对象</text>
+        <text x="260" y="364">matchSize()、额外边界、updateWith… 合成工具</text>
+      </svg></div>
+      <p class="cmr-caption">蓝色实线 + 空心三角：公有继承，三角指向基类。CostmapLayer 的栅格来自继承的 Costmap2D 子对象；这份图层缓存与主地图是不同的存储。</p>
+      <p><code>class CostmapLayer : public Layer, public Costmap2D</code> 是多重继承。它没有实现全部纯虚接口，因此仍是抽象基类。比如 ${intro('static_layer','StaticLayer','sensors')} 和 ${intro('obstacle_layer','ObstacleLayer','sensors')} 在它之上实现具体图层逻辑。</p>
+      <h3>对象关系 · 谁持有谁，谁调度谁</h3>
+      <div class="cmr-diagram" tabindex="0" role="region" aria-label="运行时对象关系图，小屏可横向滚动">
+      <svg viewBox="0 0 980 450" role="img" aria-labelledby="cmr-objects-title cmr-objects-desc">
+        <title id="cmr-objects-title">LayeredCostmap 持有图层指针与两张地图，Layer 保存父级指针</title>
+        <desc id="cmr-objects-desc">LayeredCostmap 的 plugins_ 和 filters_ 均为 shared_ptr Layer 的向量，每个列表可有零到多个元素。Layer 的 layered_costmap_ 为非拥有的父级裸指针。LayeredCostmap 组合两个 Costmap2D 值成员 primary_costmap_ 和 combined_costmap_，getCostmap 返回后者。</desc>
+        <defs><marker id="cmr-assoc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1L9 5L1 9" fill="none" stroke="#196bb1" stroke-width="1.3"/></marker><marker id="cmr-owned" viewBox="0 0 14 10" refX="1" refY="5" markerWidth="14" markerHeight="10" orient="auto"><path d="M1 5L7 1L13 5L7 9Z" fill="#196bb1"/></marker></defs>
+        <rect class="cmr-box" x="20" y="30" width="365" height="210" rx="8"/>
+        <text class="cmr-title" x="40" y="64">LayeredCostmap · 调度与合成</text>
+        <text x="40" y="100">plugins_ / filters_：有序列表</text>
+        <text x="40" y="132">addPlugin() / addFilter()</text>
+        <text x="40" y="164">updateMap() → 调用各层更新接口</text>
+        <text x="40" y="196">getCostmap() → &amp;combined_costmap_</text>
+        <rect class="cmr-box" x="655" y="30" width="305" height="210" rx="8"/>
+        <text class="cmr-title" x="675" y="64">Layer · 多态接口</text>
+        <text x="675" y="100">两个列表各有 0..* 个元素</text>
+        <text x="675" y="132">实际对象为具体派生插件</text>
+        <text x="675" y="164">layered_costmap_：父级指针</text>
+        <text x="675" y="196">initialize(parent, …) 设置</text>
+        <path class="cmr-arrow" d="M385 108H652" marker-end="url(#cmr-assoc)"/>
+        <text x="405" y="86">shared_ptr&lt;Layer&gt; 持有</text>
+        <path class="cmr-arrow" d="M655 202H388" stroke-dasharray="7 5" marker-end="url(#cmr-assoc)"/>
+        <text x="405" y="180">LayeredCostmap* 回指</text>
+        <text x="432" y="228">非拥有，不延长父级寿命</text>
+        <path class="cmr-arrow" d="M200 242V330H417" marker-start="url(#cmr-owned)" marker-end="url(#cmr-assoc)"/>
+        <text x="220" y="310">组合 · 两个值成员</text>
+        <rect class="cmr-box" x="420" y="280" width="540" height="150" rx="8"/>
+        <text class="cmr-title" x="440" y="314">Costmap2D × 2</text>
+        <text x="440" y="346">primary_costmap_：有滤波器时接收普通插件结果</text>
+        <text x="440" y="378">combined_costmap_：最终合成地图</text>
+        <text x="440" y="410">两个地图对象均是 LayeredCostmap 的成员</text>
+      </svg></div>
+      <p class="cmr-caption">实线箭头：shared_ptr 持有；虚线箭头：非拥有的父级指针；实心菱形在拥有方一端：对象组合。LayeredCostmap 自身不继承 Layer 或 Costmap2D；列表中的实际插件也不一定经由 CostmapLayer 继承 Layer。</p>
+      <h3>把类关系放到一次更新中</h3>
+      <ol><li><code>LayeredCostmap::updateMap()</code> 先遍历 plugins，再遍历 filters，调用各层 <code>updateBounds()</code> 汇总世界坐标更新范围，随后换算为栅格窗口。</li>
+      <li>没有 filters 时：重置 combined 的更新窗口，各 plugin 的 <code>updateCosts(combined_costmap_, …)</code> 按顺序合成。</li>
+      <li>有 filters 时：重置 primary 的更新窗口，plugins 更新 primary；将该窗口复制到 combined；filters 再按顺序更新 combined。</li>
+      <li>调用方通过 <code>getCostmap()</code> 取得最终的 combined。若插件继承 CostmapLayer，可先维护自己的栅格缓存，再在 <code>updateCosts(master_grid, …)</code> 中选择合成方法写入传入的地图。</li></ol>
+      <p><code>master_grid</code> 是本次传入的 Costmap2D 引用，不是 CostmapLayer 自己的 <code>costmap_</code> 数组；父级 <code>layered_costmap_</code> 则是管理器指针，用来访问地图及共享上下文。</p>
+      <h3>对应逻辑文件</h3>
+      <table class="concept-table"><thead><tr><th>类</th><th>主要职责</th><th>跳转到介绍</th></tr></thead><tbody>
+      <tr><td>Layer</td><td>抽象接口与父级上下文</td><td>${intro('layer','layer.hpp/.cpp')}</td></tr>
+      <tr><td>CostmapLayer</td><td>图层接口 + 独立栅格缓存 + 合成工具</td><td>${intro('costmap_layer','costmap_layer.hpp/.cpp')}</td></tr>
+      <tr><td>LayeredCostmap</td><td>管理插件、汇总边界、调度更新与输出主地图</td><td>${intro('layered_costmap','layered_costmap.hpp/.cpp')}</td></tr>
+      <tr><td>Costmap2D</td><td>具体地图数组与几何属性</td><td>${intro('costmap_2d','costmap_2d.hpp/.cpp','core')}</td></tr>
+      </tbody></table>`;
+    }
     function createCostmapPackageIntroduction() {
       const prefix='costmap-package',data=costmapPackageData;
-      const tabs=[['overview','模块概览'],['graph','文件依赖'],['topology','拓扑分层'],['core','栅格核心'],['layers','分层框架'],['sensors','地图与传感器层'],['inflation','膨胀层'],['denoise','去噪'],['filters','区域滤波器'],['footprint','轮廓与碰撞'],['ros','ROS 接口'],['entry','入口与构建']];
+      const tabs=[['overview','模块概览'],['graph','文件依赖'],['topology','拓扑分层'],['core','栅格核心'],['layers','分层框架'],['classes','类关系'],['sensors','地图与传感器层'],['inflation','膨胀层'],['denoise','去噪'],['filters','区域滤波器'],['footprint','轮廓与碰撞'],['ros','ROS 接口'],['entry','入口与构建']];
       const descriptions={
         costmap_2d:['二维代价数组与坐标操作','保存 unsigned char 栅格数组、尺寸、分辨率和原点；提供 worldToMap / mapToWorld、索引访问、窗口复制、地图重置、滚动原点、射线及凸多边形填充。','这一层不订阅 ROS Topic；数组按 index=my×size_x+mx 存储。updateOrigin() 平移窗口时保留重叠区域，不能把滚动窗口理解为每次全部丢弃重建。'],
         cost_values:['统一代价值常量','定义代价值： FREE_SPACE=0、MAX_NON_OBSTACLE=252、INSCRIBED_INFLATED_OBSTACLE=253、LETHAL_OBSTACLE=254、NO_INFORMATION=255。定义 CombinationMethod 描述代价的组合放方法。','1～252 通常表示渐变代价。代价数组不是 OccupancyGrid 的 −1 / 0～100，占用值需要转换；255 是未知，不是“比障碍更危险”的普通评分。'],
@@ -5981,7 +6066,7 @@ const externalAnchor=inc=>{const t=externalTargets[inc];return t?`<a href="#${t[
         return `<li><div class="costmap-module-row"><strong>${title}</strong><small>${files.length} 个逻辑文件</small><span>${intros[id]}</span></div>${files.length?`<details><summary>查看文件 · ${files.length}</summary><ul class="costmap-module-files">${files.map(n=>{const name=n.files.length>1?n.id+'.hpp/.cpp':n.files[0].split('/').at(-1);return `<li><a href="${sourceLinkBase+n.path}" aria-haspopup="dialog">${name}</a></li>`;}).join('')}</ul></details>`:''}</li>`;
       }).join('')+'</ul>';
       const overview=`<h2>把地图与实时观测合成为机器人可用的二维代价地图</h2><p><code>nav2_costmap_2d</code> 保存和更新二维栅格代价，融合静态地图、激光 / 点云 / 测距观测，清除可见空闲空间，并通过膨胀和区域规则提供避障代价。规划器与控制器读取它来评价路径和运动；这个 package 本身不负责搜索路径，也不执行运动控制。</p><p><b>直接依赖 5 个：</b>${['nav2_common','nav2_msgs','nav2_ros_common','nav2_util','nav2_voxel_grid'].map(n=>`<a href="#${n}">${n}</a>`).join('、')}；<b>间接依赖 0 个</b>（本页口径：间接可达但已是直接依赖的包不重复计数，不包含 ROS 2 和第三方库）。</p><div class="grid-line-lesson"><div class="gl-flow"><span>静态地图 / 传感器 / TF</span><b>→</b><span>plugins 按配置顺序<br>updateBounds → updateCosts</span><b>→</b><span>filters 区域规则</span><b>→</b><span>最终 Costmap<br>供规划 / 控制查询</span></div></div><p>同一套实现可配置成全局代价地图或随机器人移动的局部滚动地图。主数组使用 <code>unsigned char</code>（0～255）；<code>OccupancyGrid</code> 的有符号占用值与内部代价通过转换衔接。</p><h3>一次更新发生什么？</h3><ol><li><code>Costmap2DROS</code> 查询机器人位姿，调用 <code>LayeredCostmap::updateMap()</code>。</li><li>滚动模式先平移原点；依次调用 plugins / filters 的 updateBounds()，得到需要更新的世界坐标包围盒。</li><li>包围盒转为栅格窗口并裁剪到地图边界；按 plugins 的配置顺序调用 updateCosts()。</li><li>没有 filters 时直接更新 combined；有 filters 时先更新 primary，再复制窗口到 combined，最后执行 filters。发布器按发布周期输出地图。</li></ol><h3>文件分类</h3>${moduleList}<p><code>nav2_common</code> 提供构建规则；<code>nav2_msgs</code> 提供原始代价图、滤波器和服务消息；<code>nav2_ros_common</code> 提供生命周期与 ROS 封装；<code>nav2_util</code> 提供几何 / 栅格工具；<code>nav2_voxel_grid</code> 为 VoxelLayer 提供体素存储与射线操作。</p><p><b>当前提交插件注册：</b>9 个普通层插件、4 个滤波器。新式 InflationLayer、LegacyInflationLayer、AsymmetricInflationLayer 同时存在；模块分类和介绍均以本页固定提交的源码为准。</p>`;
-      root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="nav2_costmap_2d 模块" hidden>${tabs.map(([id,title])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${title}</button>`).join('')}</div>`+tabs.map(([id,title])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${id==='overview'?overview:['graph','topology'].includes(id)?graph(id):`<h2>${title}</h2><p>${intros[id]}</p>${data.nodes.filter(n=>n.module===id).map(fileCard).join('')}`}</section>`).join('');
+      root.innerHTML=`<div class="overview-tabs package-tabs" id="${prefix}-tabs" role="tablist" aria-label="nav2_costmap_2d 模块" hidden>${tabs.map(([id,title])=>`<button id="${prefix}-${id}-tab" role="tab" aria-controls="${prefix}-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}">${title}</button>`).join('')}</div>`+tabs.map(([id,title])=>`<section id="${prefix}-${id}" role="tabpanel" aria-labelledby="${prefix}-${id}-tab" tabindex="0" hidden>${id==='overview'?overview:id==='classes'?costmapClassRelationsHTML():['graph','topology'].includes(id)?graph(id):`<h2>${title}</h2><p>${intros[id]}</p>${data.nodes.filter(n=>n.module===id).map(fileCard).join('')}`}</section>`).join('');
       byId('nav2-map-server-introduction').after(root);
       byId('ros-common-tabs').after(byId('costmap-package-tabs'));
       byId(prefix+'-entry').insertAdjacentHTML('beforeend',`<h3>共享库与插件注册</h3><table class="concept-table"><thead><tr><th>构建产物</th><th>职责</th></tr></thead><tbody><tr><td>nav2_costmap_2d_core</td><td>栅格、分层框架、ROS 包装、发布、轮廓、观测缓存、清图与 Filter 基类。</td></tr><tr><td>layers</td><td>静态、障碍、体素、测距、三种膨胀、去噪与容器插件。</td></tr><tr><td>filters</td><td>Keepout、Speed、Binary、ZoneParameter 四种滤波器。</td></tr><tr><td>nav2_costmap_2d_client</td><td>地图 / 轮廓订阅与 Topic 碰撞检查。</td></tr><tr><td>三个可执行程序</td><td>nav2_costmap_2d、nav2_costmap_2d_cloud、nav2_costmap_2d_markers。</td></tr></tbody></table><p>pluginlib 根据 XML 中的类型与库名创建插件；因此未直接 include 某个插件头文件，不表示运行时不会加载它。构建 / 注册关系不作为文件 include 图的边。</p><p class="concept-source">${data.extra.map(link).join(' · ')}</p>`);
@@ -6614,6 +6699,109 @@ const externalAnchor=inc=>{const t=externalTargets[inc];return t?`<a href="#${t[
     }
     enhanceCostmap2DCard();
 
+    function enhanceCostmapMathCard() {
+      const card=byId('costmap-package-costmap_math');if(!card)return;
+      const fields=card.querySelector(':scope > dl.interface-fields'),heading=document.createElement('dt'),root=document.createElement('dd');
+      heading.innerHTML='<button type="button" id="cm-toggle" aria-expanded="true" aria-controls="costmap-math-lab" style="font:inherit;font-weight:700;color:inherit;background:none;border:0;padding:0;cursor:pointer">▾ 可视化仿真</button>';
+      root.id='costmap-math-lab';fields.append(heading,root);
+      root.innerHTML=`<style>
+        #costmap-math-lab{font-size:13px;margin:8px 0 18px}
+        #costmap-math-lab .cm-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+        #costmap-math-lab .cm-panel{background:#f6f9fc;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+        #costmap-math-lab canvas{display:block;width:100%;aspect-ratio:1;cursor:crosshair}
+        #costmap-math-lab .cm-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+        #costmap-math-lab input[type=number]{width:72px}
+        #costmap-math-lab button,#costmap-math-lab input,#costmap-math-lab select{font:inherit;padding:5px;max-width:100%;box-sizing:border-box}
+        #costmap-math-lab output{display:block;white-space:pre-line;overflow-wrap:anywhere;line-height:1.9;margin:10px 0}
+        #costmap-math-lab summary{font-weight:700;font-size:15px;cursor:pointer;margin:16px 0 10px}
+        #costmap-math-lab [hidden]{display:none!important}
+        #costmap-math-lab .cm-note{border-left:3px solid #d69b26;padding:8px 10px;background:#fff9e9}
+        #costmap-math-lab svg{display:block;width:100%;height:auto}
+        @media(max-width:850px){#costmap-math-lab .cm-pair{grid-template-columns:minmax(0,1fr)}}
+      </style>
+      <p>这组工具只做数值和二维几何计算，不读取或修改 costmap 栅格。下方按当前工作区源码演示全部四个函数；坐标示例以米为单位，参与计算的点应使用相同坐标系和单位。</p>
+      <h3>点间距离与点到线段距离</h3>
+      <div class="cm-pair"><section class="cm-panel"><h4>二维几何 · 点击移动点</h4>
+      <canvas data-cm="map" aria-label="几何仿真：选择 A、B 或 P 后点击移动，也可使用右侧坐标输入框"></canvas>
+      <p>蓝线：线段 AB；灰虚线：AB 所在直线；橙点 Q：源码选取的最近点；紫线：P 到 Q 的距离。浅灰虚线 P→H 表示到无限直线的垂线，H 为未截断的投影。</p>
+      <div class="cm-controls"><label>点击移动 <select data-cm="point"><option value="p">P</option><option value="a">A</option><option value="b">B</option></select></label></div>
+      <p>横轴 X、纵轴 Y，比例相同。视图随坐标自动缩放；输入框支持键盘精确调整。</p></section>
+      <section class="cm-panel"><h4>选择函数与输入</h4>
+      <label>函数 <select data-cm="fn"><option value="distanceToLine">distanceToLine(P, A, B)</option><option value="distance">distance(A, B)</option></select></label>
+      <div class="cm-controls"><b>A（起点）</b><label>x0 <input data-cm="ax" type="number" min="-10" max="10" step="any" value="-2"></label><label>y0 <input data-cm="ay" type="number" min="-10" max="10" step="any" value="0"></label></div>
+      <div class="cm-controls"><b>B（终点）</b><label>x1 <input data-cm="bx" type="number" min="-10" max="10" step="any" value="2"></label><label>y1 <input data-cm="by" type="number" min="-10" max="10" step="any" value="1"></label></div>
+      <div class="cm-controls" data-cm="p-fields"><b>P（查询点）</b><label>pX <input data-cm="px" type="number" min="-10" max="10" step="any" value="0"></label><label>pY <input data-cm="py" type="number" min="-10" max="10" step="any" value="3"></label></div>
+      <div class="cm-controls"><button type="button" data-cm-example="inside">投影在线段内</button><button type="button" data-cm-example="before">投影在 A 外侧</button><button type="button" data-cm-example="after">投影在 B 外侧</button><button type="button" data-cm-example="on">点在线段上</button><button type="button" data-cm-example="same">A、B 重合</button><button type="button" data-cm-example="345">3–4–5 点间距离</button></div>
+      <output data-cm="result" aria-live="polite"></output><output data-cm="steps"></output><p class="cm-note" data-cm="note"></p>
+      <p>显示数值取近似值，计算使用未取整的 double 对应数值。±10 是界面输入范围，不是源码限制。</p></section></div>
+      <details data-cm="sign-section"><summary>符号判断 · sign 与 sign0</summary>
+      <p><code>sign(x)</code> 在 x&lt;0 时返回 −1，否则返回 +1；<code>sign0(x)</code> 在零处返回 0，其余与 sign 相同。返回类型均为 double。</p>
+      <div class="cm-controls"><label>x <input data-cm="sign-x" type="number" min="-10" max="10" step="any" value="0"></label><label>滑动改变 x <input data-cm="sign-slider" type="range" min="-10" max="10" step="0.1" value="0"></label><button type="button" data-cm-sign="-2">负数 −2</button><button type="button" data-cm-sign="0">零 0</button><button type="button" data-cm-sign="2">正数 +2</button></div>
+      <div class="cm-panel"><div data-cm="sign-plot" role="img" aria-label="数轴上的输入 x 以及 sign 和 sign0 的输出"></div><output data-cm="sign-result" aria-live="polite"></output></div>
+      <p><code>footprint.cpp</code> 的 <code>padFootprint()</code> 使用 sign0：每个点分别执行 x += sign0(x) × padding、y += sign0(y) × padding；某个坐标为 0 时该分量保持不变。</p>
+      </details>`;
+      const ui=name=>root.querySelector('[data-cm="'+name+'"]'),fmt=n=>Number.isFinite(n)?Number(n.toFixed(6)).toString():'NaN';
+      const keys=['ax','ay','bx','by','px','py'];let state={ax:-2,ay:0,bx:2,by:1,px:0,py:3},layout=null,geometry=null;
+      function compute(){
+        const {ax,ay,bx,by,px,py}=state,dx=bx-ax,dy=by-ay,dot=(px-ax)*dx+(py-ay)*dy,lenSq=dx*dx+dy*dy,param=dot/lenSq;
+        // Keep the source's comparison order: coincident endpoints propagate NaN.
+        const q=param<0?{x:ax,y:ay}:param>1?{x:bx,y:by}:{x:ax+param*dx,y:ay+param*dy};
+        return {dx,dy,dot,lenSq,param,q,h:{x:ax+param*dx,y:ay+param*dy},distance:Math.hypot(dx,dy),segmentDistance:Math.hypot(px-q.x,py-q.y)};
+      }
+      function draw(){
+        const canvas=ui('map'),width=canvas.getBoundingClientRect().width;if(!width)return;
+        const ctx=canvas.getContext('2d'),dpr=window.devicePixelRatio||1;canvas.width=Math.round(width*dpr);canvas.height=Math.round(width*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,width);
+        const g=geometry||compute(),lineMode=ui('fn').value==='distanceToLine',s=state,points=[{x:s.ax,y:s.ay},{x:s.bx,y:s.by},{x:0,y:0}];
+        if(lineMode){points.push({x:s.px,y:s.py});if(Number.isFinite(g.h.x)&&Number.isFinite(g.h.y))points.push(g.h);}
+        const minX=Math.min(-1,...points.map(p=>p.x)),maxX=Math.max(1,...points.map(p=>p.x)),minY=Math.min(-1,...points.map(p=>p.y)),maxY=Math.max(1,...points.map(p=>p.y));
+        const span=Math.max(maxX-minX,maxY-minY)*1.25,cx=(maxX+minX)/2,cy=(maxY+minY)/2,scale=(width-60)/span;
+        const X=x=>width/2+(x-cx)*scale,Y=y=>width/2-(y-cy)*scale;layout={width,cx,cy,scale};
+        function line(a,b,color,dash=[],thickness=2){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=thickness;ctx.setLineDash(dash);ctx.moveTo(X(a.x),Y(a.y));ctx.lineTo(X(b.x),Y(b.y));ctx.stroke();ctx.setLineDash([]);}
+        function point(p,label,color,offset=0){ctx.fillStyle=color;ctx.beginPath();ctx.arc(X(p.x),Y(p.y),5,0,2*Math.PI);ctx.fill();ctx.font='bold 12px sans-serif';ctx.fillText(label,Math.min(width-36,X(p.x)+8),Y(p.y)-9+offset);}
+        const loX=cx-span/2,hiX=cx+span/2,loY=cy-span/2,hiY=cy+span/2,step=span>16?5:span>8?2:1;
+        ctx.font='11px sans-serif';
+        for(let x=Math.ceil(loX/step)*step;x<=hiX;x+=step){line({x,y:loY},{x,y:hiY},'#dce4ec',[],1);ctx.fillStyle='#607489';ctx.fillText(fmt(x),X(x)-4,width-13);}
+        for(let y=Math.ceil(loY/step)*step;y<=hiY;y+=step){line({x:loX,y},{x:hiX,y},'#dce4ec',[],1);ctx.fillStyle='#607489';ctx.fillText(fmt(y),3,Y(y)+4);}
+        line({x:loX,y:0},{x:hiX,y:0},'#75899d',[],1.5);line({x:0,y:loY},{x:0,y:hiY},'#75899d',[],1.5);
+        ctx.fillStyle='#30455e';ctx.fillText('X → (m)',width-61,width-1);ctx.fillText('Y ↑ (m)',2,13);
+        const a={x:s.ax,y:s.ay},b={x:s.bx,y:s.by},p={x:s.px,y:s.py};
+        ctx.save();ctx.beginPath();ctx.rect(30,30,width-60,width-60);ctx.clip();
+        if(lineMode&&g.lenSq>0){const f=span*3/Math.sqrt(g.lenSq);line({x:a.x-g.dx*f,y:a.y-g.dy*f},{x:b.x+g.dx*f,y:b.y+g.dy*f},'#9aabba',[5,5],1);line(p,g.h,'#9aabba',[3,5],1);}
+        if(!lineMode){const c={x:b.x,y:a.y};line(a,c,'#bd7e15',[4,4],2);line(c,b,'#bd7e15',[4,4],2);}
+        line(a,b,'#196bb1',[],4);if(lineMode&&Number.isFinite(g.segmentDistance))line(p,g.q,'#a334a0',[],3);ctx.restore();
+        point(a,'A','#196bb1');point(b,g.lenSq===0?'B = A':'B','#196bb1',g.lenSq===0?26:0);
+        if(lineMode){if(Number.isFinite(g.h.x))point(g.h,'H','#8696a8',26);if(Number.isFinite(g.q.x))point(g.q,'Q','#da7800',-14);point(p,'P','#a334a0');}
+      }
+      function update(){
+        const lineMode=ui('fn').value==='distanceToLine',active=lineMode?keys:keys.slice(0,4);ui('p-fields').hidden=!lineMode;ui('point').querySelector('[value="p"]').disabled=!lineMode;if(!lineMode&&ui('point').value==='p')ui('point').value='a';
+        if(active.some(k=>!Number.isFinite(ui(k).valueAsNumber)||!ui(k).checkValidity())){ui('result').textContent='请输入 −10～10 的有限坐标。图形保留上次有效状态。';ui('steps').textContent='';ui('note').textContent='输入框支持小数；所有点使用同一坐标系。';draw();return;}
+        for(const k of active)state[k]=ui(k).valueAsNumber;geometry=compute();const g=geometry,s=state;
+        if(!lineMode){ui('result').textContent=`distance(${s.ax}, ${s.ay}, ${s.bx}, ${s.by}) → ${fmt(g.distance)} m`;
+          ui('steps').textContent=`Δx = x1 − x0 = ${fmt(g.dx)}\nΔy = y1 − y0 = ${fmt(g.dy)}\n返回 hypot(Δx, Δy) = √(Δx² + Δy²) ≈ ${fmt(g.distance)}。`;
+          ui('note').textContent='蓝线长度就是返回值。橙色虚线为横、纵坐标差；交换 A、B 不改变距离，A、B 重合时 distance 返回 0。';
+        }else{
+          const branch=g.param<0?'param < 0 → Q = A':g.param>1?'param > 1 → Q = B':'0 ≤ param ≤ 1 → Q = A + param × (B − A)';
+          ui('result').textContent=`distanceToLine(${s.px}, ${s.py}, ${s.ax}, ${s.ay}, ${s.bx}, ${s.by}) → ${fmt(g.segmentDistance)}${Number.isFinite(g.segmentDistance)?' m':''}`;
+          ui('steps').textContent=`① AB = (${fmt(g.dx)}, ${fmt(g.dy)})；AP = (${fmt(s.px-s.ax)}, ${fmt(s.py-s.ay)})\n② dot = AP·AB = ${fmt(g.dot)}；len_sq = AB·AB = ${fmt(g.lenSq)}\n③ param = dot / len_sq = ${fmt(g.param)}\n④ ${g.lenSq===0?'NaN 的 <0、>1 比较均为 false，进入最后一个分支。':branch}\n⑤ Q = (${fmt(g.q.x)}, ${fmt(g.q.y)})；返回 distance(P, Q) ≈ ${fmt(g.segmentDistance)}。`;
+          ui('note').textContent=g.lenSq===0?'A、B 重合：当前源码没有处理零长度线段，0/0 得到 NaN，并传到最终距离。图中不绘制不存在的 Q；不会把结果替换为点到 A 的距离。':g.param<0||g.param>1?'投影 H 在线段外：源码选择端点 Q。紫线是到有限线段的距离，浅灰虚线是到无限直线的距离，两者通常不同。':'投影落在线段内（包含端点）：Q 与 H 重合，紫线为垂直距离。尽管函数名带 Line，源码实际上计算到有限线段的距离。';
+        }draw();
+      }
+      const examples={inside:[-2,0,2,1,0,3],before:[-2,0,2,0,-4,2],after:[-2,0,2,0,4,2],on:[-2,0,2,0,0,0],same:[1,1,1,1,3,2],'345':[0,0,3,4,0,0]};
+      root.querySelectorAll('[data-cm-example]').forEach(button=>button.addEventListener('click',()=>{const name=button.dataset.cmExample;keys.forEach((key,i)=>ui(key).value=examples[name][i]);ui('fn').value=name==='345'?'distance':'distanceToLine';ui('point').value=name==='345'?'a':'p';update();}));
+      keys.forEach(key=>ui(key).addEventListener('input',update));ui('fn').addEventListener('change',update);
+      ui('map').addEventListener('click',event=>{if(!layout)return;const r=ui('map').getBoundingClientRect(),l=layout,x=l.cx+(event.clientX-r.left-l.width/2)/l.scale,y=l.cy-(event.clientY-r.top-l.width/2)/l.scale,k=ui('point').value;ui(k+'x').value=Math.max(-10,Math.min(10,x)).toFixed(2);ui(k+'y').value=Math.max(-10,Math.min(10,y)).toFixed(2);update();});
+      function updateSign(){
+        const input=ui('sign-x'),x=input.valueAsNumber;if(!Number.isFinite(x)||!input.checkValidity()){ui('sign-result').textContent='请输入 −10～10 的有限数值；数轴保留上次有效输入。';return;}
+        ui('sign-slider').value=x;const sign=x<0?-1:1,sign0=x<0?-1:x>0?1:0;
+        ui('sign-result').textContent=`sign(${x}) → ${sign>0?'+':''}${sign}\nsign0(${x}) → ${sign0>0?'+':''}${sign0}\n${x===0?'零是两个函数的区别：sign(0)=+1，sign0(0)=0；−0 也按零处理。':'非零输入时，两者输出相同；输出表示符号，不表示输入大小。'}`;
+        const px=300+x*25;
+        ui('sign-plot').innerHTML=`<svg viewBox="0 0 600 100" xmlns="http://www.w3.org/2000/svg"><path d="M50 50H550" stroke="#526579" stroke-width="2"/><path d="M50 44V56M300 40V60M550 44V56" stroke="#526579"/><g fill="#526579" font-size="14"><text x="38" y="80">−10</text><text x="295" y="80">0</text><text x="540" y="80">10</text></g><circle cx="${px}" cy="50" r="7" fill="${x<0?'#196bb1':x>0?'#b94b1e':'#198666'}"/><text x="${px}" y="26" text-anchor="middle" font-size="15" fill="#30455e">x = ${x}</text></svg>`;
+      }
+      ui('sign-x').addEventListener('input',updateSign);ui('sign-slider').addEventListener('input',()=>{ui('sign-x').value=ui('sign-slider').value;updateSign();});root.querySelectorAll('[data-cm-sign]').forEach(b=>b.addEventListener('click',()=>{ui('sign-x').value=b.dataset.cmSign;updateSign();}));
+      byId('cm-toggle').addEventListener('click',()=>{root.hidden=!root.hidden;byId('cm-toggle').setAttribute('aria-expanded',String(!root.hidden));byId('cm-toggle').textContent=(root.hidden?'▸':'▾')+' 可视化仿真';if(!root.hidden)draw();});
+      new ResizeObserver(draw).observe(ui('map'));card.addEventListener('toggle',draw);update();updateSign();
+    }
+    enhanceCostmapMathCard();
     function enhanceCostValuesCard() {
       const card = document.querySelector('[data-interface="costmap-package-cost_values"]');
       if (!card) return;
@@ -8347,7 +8535,7 @@ nav2_controller:{prefix:'controller-package',views:['graph','topology','overview
       nav2_core: {prefix:"core-package",views:["overview","planning","control","checks","path","smoothing","behavior","navigator","waypoint","exceptions","build"],selected:"overview"},
       nav2_behavior_tree: {prefix:"bt-package",views:["overview","graph","topology","runtime","bridges","actions","services","cancel","data","selectors","conditions","controls","decorators","tools","build"],selected:"overview"},
       nav2_lifecycle_manager: {prefix:"lifecycle-manager",views:["overview","graph","topology","manager","client","entry"],selected:"overview"},
-      nav2_costmap_2d: {prefix:'costmap-package',views:['overview','graph','topology','core','layers','sensors','inflation','denoise','filters','footprint','ros','entry'],selected:'overview'},
+      nav2_costmap_2d: {prefix:'costmap-package',views:['overview','graph','topology','core','layers','classes','sensors','inflation','denoise','filters','footprint','ros','entry'],selected:'overview'},
       nav2_map_server: {prefix:'map-server',views:['occupancy','filterinfo','graph','topology','overview','io','load','save','filter','vector','entry'],selected:'overview'},
       nav2_util: {prefix: 'nav2-util', views: ['occupancy','topology','overview','parse','geometry','grid','robot','lifecycle','velocity'], selected: 'overview'},
       nav2_ros_common: {prefix: 'ros-common', views: ["basics","topology","module","topics","runtime","tf","validation","services","node"], selected: 'module'},
